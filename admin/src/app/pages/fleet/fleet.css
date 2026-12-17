@@ -1,0 +1,27 @@
+:host {
+  display: block;
+}
+
+.state-card {
+  padding: 32px 24px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.error-state {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  color: var(--text);
+}
+
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.control.ng-invalid.ng-touched {
+  border-color: var(--danger);
+}

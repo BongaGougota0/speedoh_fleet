@@ -1,0 +1,12 @@
+.auth-title {
+  font-size: 30px;
+  margin: 0;
+}
+
+.auth-lead {
+  font-size: 15px;
+}
+
+.control.ng-invalid.ng-touched {
+  border-color: var(--danger);
+}

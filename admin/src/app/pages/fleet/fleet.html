@@ -1,0 +1,176 @@
+<app-dashboard-shell active="fleet">
+  <div class="toolbar">
+    <h2>Vehicles</h2>
+    <button
+      type="button"
+      class="btn btn-navy btn-sm"
+      command="show-modal"
+      commandfor="vehicle-modal"
+      (click)="onOpenModal()"
+    >
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> Add vehicle
+    </button>
+  </div>
+
+  @if (loading()) {
+    <div class="card state-card" role="status">Loading vehicles…</div>
+  } @else if (loadError()) {
+    <div class="card state-card error-state" role="alert">
+      <p>Could not load vehicles.</p>
+      <button type="button" class="btn btn-outline btn-sm" (click)="loadVehicles()">Retry</button>
+    </div>
+  } @else if (vehicles().length === 0) {
+    <div class="card empty">
+      <i class="fa-solid fa-truck" aria-hidden="true"></i>
+      <p>No vehicles yet. Add your first vehicle to build your fleet.</p>
+    </div>
+  } @else {
+    <div class="card table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Registration</th>
+            <th>Make</th>
+            <th>Model</th>
+            <th>Driver</th>
+            <th>Package type</th>
+            <th>Colour</th>
+            <th>Active</th>
+            <th>Verified</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (vehicle of vehicles(); track vehicle.id) {
+            <tr>
+              <td>{{ vehicle.regNo }}</td>
+              <td>{{ vehicle.carMakeName }}</td>
+              <td>{{ vehicle.carModelName }}</td>
+              <td>{{ vehicle.driverName || '—' }}</td>
+              <td>{{ vehicle.packageTypeName || '—' }}</td>
+              <td>{{ vehicle.color || '—' }}</td>
+              <td>{{ vehicle.isActive ? 'Active' : 'Inactive' }}</td>
+              <td>{{ vehicle.verified ? 'Verified' : 'Unverified' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</app-dashboard-shell>
+
+<dialog
+  class="card modal"
+  id="vehicle-modal"
+  aria-labelledby="vehicle-title"
+  #vehicleModal
+  (close)="resetForm()"
+>
+  <form method="dialog" [formGroup]="form" (submit)="onSubmit($event)" novalidate>
+    <header class="modal-header">
+      <h2 id="vehicle-title">Add vehicle</h2>
+      <button
+        type="button"
+        class="btn btn-ghost"
+        command="close"
+        commandfor="vehicle-modal"
+        aria-label="Close"
+        (click)="resetForm()"
+      >
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </header>
+    <div class="modal-body">
+      <label class="field">
+        Registration number
+        <input
+          class="control"
+          type="text"
+          formControlName="regNo"
+          name="regNo"
+          maxlength="15"
+          autocomplete="off"
+          autofocus
+          required
+        >
+        @if (form.controls.regNo.touched && form.controls.regNo.invalid) {
+          <span class="field-error">
+            @if (form.controls.regNo.hasError('required')) {
+              Registration number is required.
+            } @else if (form.controls.regNo.hasError('maxlength')) {
+              Registration number must be 15 characters or fewer.
+            }
+          </span>
+        }
+      </label>
+      <label class="field">
+        Make
+        <select class="control" formControlName="carMakeId" name="carMakeId" required>
+          <option value="">Select…</option>
+          @for (make of carMakes(); track make.id) {
+            <option [value]="make.id">{{ make.name }}</option>
+          }
+        </select>
+        @if (form.controls.carMakeId.touched && form.controls.carMakeId.invalid) {
+          <span class="field-error">Make is required.</span>
+        }
+      </label>
+      <label class="field">
+        Model
+        <select class="control" formControlName="carModelId" name="carModelId" required>
+          <option value="">Select…</option>
+          @for (model of selectedModels(); track model.id) {
+            <option [value]="model.id">{{ model.name }}</option>
+          }
+        </select>
+        @if (form.controls.carModelId.touched && form.controls.carModelId.invalid) {
+          <span class="field-error">Model is required.</span>
+        }
+      </label>
+      <label class="field">
+        Driver
+        <select class="control" formControlName="driverId" name="driverId" required>
+          <option value="">Select…</option>
+          @for (driver of drivers(); track driver.id) {
+            <option [value]="driver.id">{{ driver.name }}</option>
+          }
+        </select>
+        @if (form.controls.driverId.touched && form.controls.driverId.invalid) {
+          <span class="field-error">Driver is required.</span>
+        }
+      </label>
+      <label class="field">
+        Package type
+        <select class="control" formControlName="packageTypeId" name="packageTypeId">
+          <option value="">None</option>
+          @for (type of packageTypes(); track type.id) {
+            <option [value]="type.id">{{ type.name }}</option>
+          }
+        </select>
+      </label>
+      <label class="field">
+        Colour
+        <input class="control" type="text" formControlName="color" name="color" autocomplete="off">
+      </label>
+      <label class="checkbox-field">
+        <input type="checkbox" formControlName="isActive" name="isActive"> Active
+      </label>
+      <label class="checkbox-field">
+        <input type="checkbox" formControlName="verified" name="verified"> Verified
+      </label>
+    </div>
+    <footer class="modal-footer">
+      <button
+        type="button"
+        class="btn btn-outline"
+        command="close"
+        commandfor="vehicle-modal"
+        (click)="resetForm()"
+      >
+        Cancel
+      </button>
+      <button type="submit" class="btn btn-primary" [disabled]="submitting()">
+        {{ submitting() ? 'Adding…' : 'Add vehicle' }}
+      </button>
+    </footer>
+  </form>
+</dialog>

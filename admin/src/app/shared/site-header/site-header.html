@@ -1,0 +1,23 @@
+<header class="site-header">
+  <div class="container">
+    <a class="brand" routerLink="/"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i> Speedoh Fleet</a>
+    <nav class="nav">
+      @for (link of navLinks; track link.label) {
+        @if (variant() === 'login') {
+          <a routerLink="/">{{ link.label }}</a>
+        } @else {
+          <a href="#" [class.active]="link.activeOnLanding">{{ link.label }}</a>
+        }
+      }
+    </nav>
+    <div class="header-actions">
+      <button class="btn btn-ghost" aria-label="Toggle theme"><i class="fa-regular fa-moon" aria-hidden="true"></i></button>
+      <a class="btn btn-outline btn-sm" routerLink="/login">Log in</a>
+      @if (variant() === 'login') {
+        <a class="btn btn-primary btn-sm" routerLink="/">Free Quote</a>
+      } @else {
+        <a class="btn btn-primary btn-sm" href="#">Free Quote</a>
+      }
+    </div>
+  </div>
+</header>

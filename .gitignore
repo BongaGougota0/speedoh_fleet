@@ -1,6 +1,15 @@
 # Compiled class file
 *.class
-*src/main/resources/application.properties
+**/src/main/resources/application.properties
+
+# Local secrets
+backend/src/main/resources/keys/
+
+# Local build output and tooling
+backend/target/
+.idea/
+.vscode/
+tmp/
 
 # Log file
 *.log
@@ -25,3 +34,6 @@ hs_err_pid*
 replay_pid*
 
 *scratch.file
+
+template/
+.claude/
