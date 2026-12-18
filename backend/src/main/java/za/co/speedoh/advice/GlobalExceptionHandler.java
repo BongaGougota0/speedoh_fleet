@@ -20,7 +20,9 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import za.co.speedoh.exceptions.AccountAccessDeniedException;
+import za.co.speedoh.exceptions.ChatStorageException;
 import za.co.speedoh.exceptions.DuplicateResourceException;
+import za.co.speedoh.exceptions.InvalidChatRoomException;
 import za.co.speedoh.exceptions.InvalidBookingDateException;
 import za.co.speedoh.exceptions.InvalidCredentialsException;
 import za.co.speedoh.exceptions.InvalidOrderStateException;
@@ -78,11 +80,18 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({PricingUnavailableException.class,
             InvalidBookingDateException.class,
-            InvalidUploadException.class})
+            InvalidUploadException.class,
+            InvalidChatRoomException.class})
     public ProblemDetail handleBadRequestDomain(RuntimeException ex) {
         var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
         problem.setTitle("Bad Request");
         return problem;
+    }
+
+    @ExceptionHandler(ChatStorageException.class)
+    public ProblemDetail handleChatStorageFailure(ChatStorageException ex) {
+        log.error("Chat storage failure", ex);
+        return genericServerErrorProblem();
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
