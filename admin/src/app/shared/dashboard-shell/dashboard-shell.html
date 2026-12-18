@@ -8,10 +8,11 @@
     <li><a href="#" class="divider"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Package Types</a></li>
     <li><a href="#"><i class="fa-solid fa-circle-dollar-to-slot" aria-hidden="true"></i> Pricing</a></li>
     <li>
-      <details [open]="active() === 'fleet'">
+      <details [open]="active() === 'fleet' || active() === 'live-tracking'">
         <summary><i class="fa-solid fa-briefcase" aria-hidden="true"></i> Fleet Management <i class="fa-solid fa-chevron-down end" aria-hidden="true"></i></summary>
         <ul class="submenu">
           <li><a routerLink="/fleet" [class.active]="active() === 'fleet'" [attr.aria-current]="active() === 'fleet' ? 'page' : null"><i class="fa-solid fa-truck" aria-hidden="true"></i> Vehicles</a></li>
+          <li><a routerLink="/live-tracking" [class.active]="active() === 'live-tracking'" [attr.aria-current]="active() === 'live-tracking' ? 'page' : null"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i> Live tracking</a></li>
         </ul>
       </details>
     </li>

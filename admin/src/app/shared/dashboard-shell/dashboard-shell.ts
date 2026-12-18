@@ -3,7 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { ToastService } from '../../core/toast/toast.service';
 
-export type DashboardSection = 'orders' | 'fleet';
+export type DashboardSection = 'orders' | 'fleet' | 'live-tracking';
 
 @Component({
   selector: 'app-dashboard-shell',

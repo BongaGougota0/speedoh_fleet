@@ -302,15 +302,18 @@ describe('Login', () => {
     expect(submitButton().disabled).toBe(false);
   });
 
-  it('disables the submit button with a loading label while the login request is pending', () => {
+  it('shows the login skeleton while the login request is pending and restores the form on failure', () => {
     create();
     fillValid();
 
     submit();
     fixture.detectChanges();
 
-    expect(submitButton().disabled).toBe(true);
-    expect(submitButton().textContent?.trim()).toBe('Logging in…');
+    const status = root.querySelector('.auth-card [role="status"]');
+    expect(status?.getAttribute('aria-live')).toBe('polite');
+    expect(status?.getAttribute('aria-busy')).toBe('true');
+    expect(status?.textContent).toContain('Logging in…');
+    expect(root.querySelector('.auth-card button[type="submit"]')).toBeNull();
 
     httpMock
       .expectOne(LOGIN_URL)

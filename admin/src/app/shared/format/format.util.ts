@@ -34,3 +34,11 @@ export function formatDateTime(value: string | null | undefined): string {
   const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
   return `${day} ${monthName} ${year} ${String(hour12).padStart(2, '0')}:${minute} ${period}`;
 }
+
+export function formatSchedule(
+  date: string | null | undefined,
+  time: string | null | undefined,
+): string {
+  if (!date || !time) return '—';
+  return formatDateTime(`${date}T${time}`);
+}

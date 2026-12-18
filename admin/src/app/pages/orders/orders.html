@@ -27,7 +27,51 @@
   </div>
 
   @if (loading()) {
-    <div class="card state-card" role="status">Loading orders…</div>
+    <div class="card table-wrap" role="status" aria-live="polite" aria-busy="true">
+      <span class="sr-only">Loading orders…</span>
+      <table>
+        <thead>
+          <tr>
+            <th><app-skeleton width="16px" height="16px" radius="4px"></app-skeleton></th>
+            <th>ID</th>
+            <th>Code</th>
+            <th>User</th>
+            <th>Status</th>
+            <th>Total</th>
+            <th>Method</th>
+            <th>Created at</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of skeletonRows(); track row) {
+            <tr>
+              <td><app-skeleton width="16px" height="16px" radius="4px"></app-skeleton></td>
+              <td><app-skeleton width="40px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="96px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="140px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="80px" height="14px"></app-skeleton></td>
+              <td>
+                <span class="skeleton-stack">
+                  <app-skeleton width="90px" height="14px"></app-skeleton>
+                  <app-skeleton width="64px" height="14px"></app-skeleton>
+                </span>
+              </td>
+              <td><app-skeleton width="90px" height="14px"></app-skeleton></td>
+              <td class="date"><app-skeleton width="110px" height="14px"></app-skeleton></td>
+              <td>
+                <div class="row-actions">
+                  <app-skeleton width="38px" height="38px" radius="var(--radius)"></app-skeleton>
+                  <app-skeleton width="38px" height="38px" radius="var(--radius)"></app-skeleton>
+                  <app-skeleton width="38px" height="38px" radius="var(--radius)"></app-skeleton>
+                  <app-skeleton width="38px" height="38px" radius="var(--radius)"></app-skeleton>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
   } @else if (error()) {
     <div class="card state-card error-state" role="alert">
       <p>{{ error() }}</p>
@@ -66,10 +110,10 @@
               <td class="date">{{ order.createdLabel }}</td>
               <td>
                 <div class="row-actions">
-                  <button type="button" class="btn btn-icon" aria-label="Chat"><i class="fa-solid fa-comments" aria-hidden="true"></i></button>
+                  <button type="button" class="btn btn-icon" aria-label="Chat" (click)="openChat()"><i class="fa-solid fa-comments" aria-hidden="true"></i></button>
                   <button type="button" class="btn btn-icon dark" aria-label="Print"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
-                  <button type="button" class="btn btn-icon accent" aria-label="View"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
-                  <button type="button" class="btn btn-icon" aria-label="Edit"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+                  <button type="button" class="btn btn-icon accent" aria-label="View" (click)="openOrder(order.id, 'view')"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
+                  <button type="button" class="btn btn-icon" aria-label="Edit" (click)="openOrder(order.id, 'edit')"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
                 </div>
               </td>
             </tr>
@@ -79,28 +123,182 @@
     </div>
   }
 
-  <div class="list-footer">
-    <p class="count">Showing <strong>{{ totalElements() }}</strong> results</p>
-    @if (totalPages() > 1) {
-      <div class="pager">
-        <button
-          type="button"
-          class="btn btn-outline btn-sm"
-          [disabled]="page() === 0"
-          (click)="prevPage()"
-        >
-          Prev
-        </button>
-        <span>Page {{ page() + 1 }} of {{ totalPages() }}</span>
-        <button
-          type="button"
-          class="btn btn-outline btn-sm"
-          [disabled]="page() >= totalPages() - 1"
-          (click)="nextPage()"
-        >
-          Next
-        </button>
-      </div>
-    }
-  </div>
+  @if (!loading()) {
+    <div class="list-footer">
+      <p class="count">Showing <strong>{{ totalElements() }}</strong> results</p>
+      @if (totalPages() > 1) {
+        <div class="pager">
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            [disabled]="page() === 0"
+            (click)="prevPage()"
+          >
+            Prev
+          </button>
+          <span>Page {{ page() + 1 }} of {{ totalPages() }}</span>
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            [disabled]="page() >= totalPages() - 1"
+            (click)="nextPage()"
+          >
+            Next
+          </button>
+        </div>
+      }
+    </div>
+  }
 </app-dashboard-shell>
+
+<dialog
+  class="card modal"
+  id="order-modal"
+  aria-labelledby="order-modal-title"
+  #orderModal
+  (cancel)="onOrderDialogCancel($event)"
+  (close)="onOrderDialogClose()"
+>
+  <form method="dialog" [formGroup]="editForm" (submit)="onSaveOrder($event)" novalidate>
+    <header class="modal-header">
+      <h2 id="order-modal-title">{{ modalMode() === 'edit' ? 'Edit order' : 'Order details' }}</h2>
+      <button
+        type="button"
+        class="btn btn-ghost"
+        aria-label="Close"
+        [disabled]="modalLocked()"
+        (click)="onOrderCloseRequest()"
+      >
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </header>
+    <div
+      class="modal-body"
+      [attr.role]="modalBusy() ? 'status' : null"
+      [attr.aria-live]="modalBusy() ? 'polite' : null"
+      [attr.aria-busy]="modalBusy() ? 'true' : null"
+    >
+      @if (modalBusy()) {
+        <span class="sr-only">{{ busyText() }}</span>
+        @for (field of skeletonFields; track field) {
+          <div class="skeleton-field">
+            <app-skeleton width="90px" height="12px"></app-skeleton>
+            <app-skeleton width="100%" height="40px" radius="var(--radius)"></app-skeleton>
+          </div>
+        }
+      } @else if (detailError()) {
+        <div class="wide error-state" role="alert">
+          <p>Could not load order.</p>
+          <button type="button" class="btn btn-outline btn-sm" (click)="retryOrderLoad()">
+            Retry
+          </button>
+        </div>
+      } @else if (detail(); as order) {
+        <app-image-slider
+          class="wide"
+          [images]="order.images"
+          label="Order images"
+        ></app-image-slider>
+        @if (modalMode() === 'view') {
+          <dl class="wide detail-grid">
+            @for (field of detailFields(); track field.key) {
+              <div class="detail-item" [class.wide]="field.wide">
+                <dt>{{ field.label }}</dt>
+                <dd>{{ field.value }}</dd>
+              </div>
+            }
+          </dl>
+        } @else {
+          <label class="field">
+            Driver
+            <select class="control" formControlName="driverId" name="driverId">
+              <option value="">Unassigned</option>
+              @for (driver of detailDrivers(); track driver.id) {
+                <option [value]="driver.id">{{ driver.name }}</option>
+              }
+            </select>
+          </label>
+          <label class="field">
+            Status
+            <select class="control" formControlName="status" name="status" required>
+              @for (option of editableStatuses; track option.value) {
+                <option [value]="option.value">{{ option.label }}</option>
+              }
+            </select>
+            @if (editForm.controls.status.touched && editForm.controls.status.invalid) {
+              <span class="field-error">Status is required.</span>
+            }
+          </label>
+          <label class="field wide">
+            Note
+            <textarea
+              class="control"
+              formControlName="note"
+              name="note"
+              rows="3"
+              maxlength="191"
+              placeholder="Add a note (optional)"
+            ></textarea>
+            @if (
+              editForm.controls.note.touched && editForm.controls.note.hasError('maxlength')
+            ) {
+              <span class="field-error">Note must be 191 characters or fewer.</span>
+            }
+          </label>
+          <dl class="wide detail-grid">
+            @for (field of editReadOnlyFields(); track field.key) {
+              <div class="detail-item" [class.wide]="field.wide">
+                <dt>{{ field.label }}</dt>
+                <dd>{{ field.value }}</dd>
+              </div>
+            }
+          </dl>
+        }
+      }
+    </div>
+    <footer class="modal-footer">
+      @if (modalMode() === 'edit' && detail()) {
+        <button
+          type="button"
+          class="btn btn-outline"
+          [disabled]="modalLocked()"
+          (click)="cancelEdit()"
+        >
+          Cancel
+        </button>
+        <button type="submit" class="btn btn-primary" [disabled]="modalLocked()">
+          {{ updating() ? 'Saving…' : 'Save changes' }}
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="btn btn-outline"
+          [disabled]="modalLocked()"
+          (click)="onOrderCloseRequest()"
+        >
+          Close
+        </button>
+        @if (detail(); as order) {
+          @if (order.status !== 'cancelled') {
+            <button
+              type="button"
+              class="btn btn-outline"
+              [disabled]="modalLocked()"
+              (click)="onCancelOrder()"
+            >
+              Cancel order
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="modalLocked()"
+              (click)="enterEditMode()"
+            >
+              Edit
+            </button>
+          }
+        }
+      }
+    </footer>
+  </form>
+</dialog>

@@ -18,6 +18,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import za.co.speedoh.exceptions.AdminRoleRequiredException;
 import za.co.speedoh.exceptions.DuplicateResourceException;
 import za.co.speedoh.exceptions.InvalidCredentialsException;
+import za.co.speedoh.exceptions.InvalidOrderStateException;
 import za.co.speedoh.exceptions.ResourceNotFoundException;
 
 @RestControllerAdvice
@@ -34,6 +35,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DuplicateResourceException.class)
     public ProblemDetail handleDuplicate(DuplicateResourceException ex) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Conflict");
+        return problem;
+    }
+
+    @ExceptionHandler(InvalidOrderStateException.class)
+    public ProblemDetail handleInvalidOrderState(InvalidOrderStateException ex) {
         var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problem.setTitle("Conflict");
         return problem;

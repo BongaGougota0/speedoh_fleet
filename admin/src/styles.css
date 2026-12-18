@@ -1,15 +1,44 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap');
 
 /* ---------- Tokens ---------- */
-:root{
-  color-scheme:light;
-  --navy:#1f4e7e; --navy-hover:#24598f; --navy-sub:#2b6096; --accent-soft:#fed7aa; --blue:#2563eb; --orange:#f97316; --orange-dark:#ea580c;
-  --slate:#4b5563; --green:#16a34a; --danger:#dc2626; --green-soft:#dcfce7;
-  --bg:#f8fafc; --surface:#fff; --tint:#eff6ff; --text:#111827; --muted:#64748b; --line:#e5e7eb;
-  --radius:8px; --shadow:0 10px 25px rgba(13,43,75,.12);
+:root {
+  color-scheme: light;
+  --navy: #1f4e7e;
+  --navy-hover: #24598f;
+  --navy-sub: #2b6096;
+  --accent-soft: #fed7aa;
+  --blue: #2563eb;
+  --orange: #f97316;
+  --orange-dark: #ea580c;
+  --slate: #4b5563;
+  --green: #16a34a;
+  --danger: #dc2626;
+  --green-soft: #dcfce7;
+  --bg: #f8fafc;
+  --surface: #fff;
+  --tint: #eff6ff;
+  --text: #111827;
+  --muted: #64748b;
+  --line: #e5e7eb;
+  --radius: 8px;
+  --shadow: 0 10px 25px rgba(13, 43, 75, .12);
+  --skeleton-base: #e2e8f0;
+  --skeleton-highlight: #f1f5f9;
 }
-@media (prefers-color-scheme:dark){
-  :root{color-scheme:dark; --bg:#0b1220; --surface:#111a2b; --tint:#0f1b31; --text:#f1f5f9; --muted:#94a3b8; --line:#243047; --green-soft:#123524;}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0b1220;
+    --surface: #111a2b;
+    --tint: #0f1b31;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --line: #243047;
+    --green-soft: #123524;
+    --skeleton-base: #1e293b;
+    --skeleton-highlight: #334155;
+  }
 }
 
 /* ---------- Base ---------- */
@@ -20,6 +49,18 @@ ul{list-style:none}
 button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .container{width:min(1216px,100% - 48px);margin-inline:auto}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 
 /* ---------- Reusable blocks ---------- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:12px 22px;border:1px solid transparent;border-radius:var(--radius);font-weight:500;cursor:pointer}

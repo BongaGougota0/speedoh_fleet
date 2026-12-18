@@ -13,7 +13,37 @@
   </div>
 
   @if (loading()) {
-    <div class="card state-card" role="status">Loading vehicles…</div>
+    <div class="card table-wrap" role="status" aria-live="polite" aria-busy="true">
+      <span class="sr-only">Loading vehicles…</span>
+      <table>
+        <thead>
+          <tr>
+            <th>Registration</th>
+            <th>Make</th>
+            <th>Model</th>
+            <th>Driver</th>
+            <th>Package type</th>
+            <th>Colour</th>
+            <th>Active</th>
+            <th>Verified</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of skeletonRows; track row) {
+            <tr>
+              <td><app-skeleton width="100px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="90px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="100px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="130px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="110px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="70px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="70px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="80px" height="14px"></app-skeleton></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
   } @else if (loadError()) {
     <div class="card state-card error-state" role="alert">
       <p>Could not load vehicles.</p>
@@ -41,7 +71,12 @@
         </thead>
         <tbody>
           @for (vehicle of vehicles(); track vehicle.id) {
-            <tr>
+            <tr
+              class="clickable-row"
+              tabindex="0"
+              (click)="onRowActivate(vehicle)"
+              (keydown)="onRowKeydown($event, vehicle)"
+            >
               <td>{{ vehicle.regNo }}</td>
               <td>{{ vehicle.carMakeName }}</td>
               <td>{{ vehicle.carModelName }}</td>
@@ -79,84 +114,129 @@
         <i class="fa-solid fa-xmark" aria-hidden="true"></i>
       </button>
     </header>
-    <div class="modal-body">
-      <label class="field">
-        Registration number
-        <input
-          class="control"
-          type="text"
-          formControlName="regNo"
-          name="regNo"
-          maxlength="15"
-          autocomplete="off"
-          autofocus
-          required
-        >
-        @if (form.controls.regNo.touched && form.controls.regNo.invalid) {
-          <span class="field-error">
-            @if (form.controls.regNo.hasError('required')) {
-              Registration number is required.
-            } @else if (form.controls.regNo.hasError('maxlength')) {
-              Registration number must be 15 characters or fewer.
+    <div
+      class="modal-body"
+      [attr.role]="optionsLoading() || submitting() ? 'status' : null"
+      [attr.aria-live]="optionsLoading() || submitting() ? 'polite' : null"
+      [attr.aria-busy]="optionsLoading() || submitting() ? 'true' : null"
+    >
+      @if (optionsLoading() || submitting()) {
+        @if (optionsLoading()) {
+          <span class="sr-only">Loading form options…</span>
+        } @else {
+          <span class="sr-only">Adding vehicle…</span>
+        }
+        <div class="skeleton-field">
+          <app-skeleton width="90px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="40px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <div class="skeleton-field">
+          <app-skeleton width="90px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="40px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <div class="skeleton-field">
+          <app-skeleton width="90px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="40px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <div class="skeleton-field">
+          <app-skeleton width="90px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="40px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <div class="skeleton-field">
+          <app-skeleton width="90px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="40px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <div class="skeleton-field">
+          <app-skeleton width="90px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="40px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <div class="skeleton-checkbox">
+          <app-skeleton width="16px" height="16px" radius="4px"></app-skeleton>
+          <app-skeleton width="60px" height="12px"></app-skeleton>
+        </div>
+        <div class="skeleton-checkbox">
+          <app-skeleton width="16px" height="16px" radius="4px"></app-skeleton>
+          <app-skeleton width="60px" height="12px"></app-skeleton>
+        </div>
+      } @else {
+        <label class="field">
+          Registration number
+          <input
+            class="control"
+            type="text"
+            formControlName="regNo"
+            name="regNo"
+            maxlength="15"
+            autocomplete="off"
+            autofocus
+            required
+          >
+          @if (form.controls.regNo.touched && form.controls.regNo.invalid) {
+            <span class="field-error">
+              @if (form.controls.regNo.hasError('required')) {
+                Registration number is required.
+              } @else if (form.controls.regNo.hasError('maxlength')) {
+                Registration number must be 15 characters or fewer.
+              }
+            </span>
+          }
+        </label>
+        <label class="field">
+          Make
+          <select class="control" formControlName="carMakeId" name="carMakeId" required>
+            <option value="">Select…</option>
+            @for (make of carMakes(); track make.id) {
+              <option [value]="make.id">{{ make.name }}</option>
             }
-          </span>
-        }
-      </label>
-      <label class="field">
-        Make
-        <select class="control" formControlName="carMakeId" name="carMakeId" required>
-          <option value="">Select…</option>
-          @for (make of carMakes(); track make.id) {
-            <option [value]="make.id">{{ make.name }}</option>
+          </select>
+          @if (form.controls.carMakeId.touched && form.controls.carMakeId.invalid) {
+            <span class="field-error">Make is required.</span>
           }
-        </select>
-        @if (form.controls.carMakeId.touched && form.controls.carMakeId.invalid) {
-          <span class="field-error">Make is required.</span>
-        }
-      </label>
-      <label class="field">
-        Model
-        <select class="control" formControlName="carModelId" name="carModelId" required>
-          <option value="">Select…</option>
-          @for (model of selectedModels(); track model.id) {
-            <option [value]="model.id">{{ model.name }}</option>
+        </label>
+        <label class="field">
+          Model
+          <select class="control" formControlName="carModelId" name="carModelId" required>
+            <option value="">Select…</option>
+            @for (model of selectedModels(); track model.id) {
+              <option [value]="model.id">{{ model.name }}</option>
+            }
+          </select>
+          @if (form.controls.carModelId.touched && form.controls.carModelId.invalid) {
+            <span class="field-error">Model is required.</span>
           }
-        </select>
-        @if (form.controls.carModelId.touched && form.controls.carModelId.invalid) {
-          <span class="field-error">Model is required.</span>
-        }
-      </label>
-      <label class="field">
-        Driver
-        <select class="control" formControlName="driverId" name="driverId" required>
-          <option value="">Select…</option>
-          @for (driver of drivers(); track driver.id) {
-            <option [value]="driver.id">{{ driver.name }}</option>
+        </label>
+        <label class="field">
+          Driver
+          <select class="control" formControlName="driverId" name="driverId" required>
+            <option value="">Select…</option>
+            @for (driver of drivers(); track driver.id) {
+              <option [value]="driver.id">{{ driver.name }}</option>
+            }
+          </select>
+          @if (form.controls.driverId.touched && form.controls.driverId.invalid) {
+            <span class="field-error">Driver is required.</span>
           }
-        </select>
-        @if (form.controls.driverId.touched && form.controls.driverId.invalid) {
-          <span class="field-error">Driver is required.</span>
-        }
-      </label>
-      <label class="field">
-        Package type
-        <select class="control" formControlName="packageTypeId" name="packageTypeId">
-          <option value="">None</option>
-          @for (type of packageTypes(); track type.id) {
-            <option [value]="type.id">{{ type.name }}</option>
-          }
-        </select>
-      </label>
-      <label class="field">
-        Colour
-        <input class="control" type="text" formControlName="color" name="color" autocomplete="off">
-      </label>
-      <label class="checkbox-field">
-        <input type="checkbox" formControlName="isActive" name="isActive"> Active
-      </label>
-      <label class="checkbox-field">
-        <input type="checkbox" formControlName="verified" name="verified"> Verified
-      </label>
+        </label>
+        <label class="field">
+          Package type
+          <select class="control" formControlName="packageTypeId" name="packageTypeId">
+            <option value="">None</option>
+            @for (type of packageTypes(); track type.id) {
+              <option [value]="type.id">{{ type.name }}</option>
+            }
+          </select>
+        </label>
+        <label class="field">
+          Colour
+          <input class="control" type="text" formControlName="color" name="color" autocomplete="off">
+        </label>
+        <label class="checkbox-field">
+          <input type="checkbox" formControlName="isActive" name="isActive"> Active
+        </label>
+        <label class="checkbox-field">
+          <input type="checkbox" formControlName="verified" name="verified"> Verified
+        </label>
+      }
     </div>
     <footer class="modal-footer">
       <button
@@ -168,9 +248,211 @@
       >
         Cancel
       </button>
-      <button type="submit" class="btn btn-primary" [disabled]="submitting()">
+      <button
+        type="submit"
+        class="btn btn-primary"
+        [disabled]="optionsLoading() || submitting()"
+      >
         {{ submitting() ? 'Adding…' : 'Add vehicle' }}
       </button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog
+  class="card modal"
+  id="vehicle-detail-modal"
+  aria-labelledby="vehicle-detail-title"
+  #vehicleDetailModal
+  (cancel)="onDetailDialogCancel($event)"
+  (close)="onDetailDialogClose()"
+>
+  <form method="dialog" [formGroup]="detailForm" (submit)="onSaveVehicle($event)" novalidate>
+    <header class="modal-header">
+      <h2 id="vehicle-detail-title">{{ detailMode() === 'edit' ? 'Edit vehicle' : 'Vehicle details' }}</h2>
+      <button
+        type="button"
+        class="btn btn-ghost"
+        command="close"
+        commandfor="vehicle-detail-modal"
+        aria-label="Close"
+        [disabled]="detailSaving()"
+        (click)="onDetailCloseRequest()"
+      >
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </header>
+    <div
+      class="modal-body"
+      [attr.role]="detailBusy() ? 'status' : null"
+      [attr.aria-live]="detailBusy() ? 'polite' : null"
+      [attr.aria-busy]="detailBusy() ? 'true' : null"
+    >
+      @if (detailBusy()) {
+        <span class="sr-only">
+          {{ detailSaving() ? 'Saving vehicle…' : 'Loading form options…' }}
+        </span>
+        <div class="skeleton-field">
+          <app-skeleton width="90px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="40px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <div class="skeleton-field">
+          <app-skeleton width="90px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="40px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <div class="skeleton-field">
+          <app-skeleton width="90px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="40px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <div class="skeleton-field">
+          <app-skeleton width="90px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="40px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <div class="skeleton-field">
+          <app-skeleton width="90px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="40px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <div class="skeleton-field">
+          <app-skeleton width="90px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="40px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <div class="skeleton-checkbox">
+          <app-skeleton width="16px" height="16px" radius="4px"></app-skeleton>
+          <app-skeleton width="60px" height="12px"></app-skeleton>
+        </div>
+        <div class="skeleton-checkbox">
+          <app-skeleton width="16px" height="16px" radius="4px"></app-skeleton>
+          <app-skeleton width="60px" height="12px"></app-skeleton>
+        </div>
+      } @else {
+        <app-image-slider
+          class="wide"
+          [images]="detailVehicle()?.images ?? []"
+          label="Vehicle images"
+        ></app-image-slider>
+        <label class="field">
+          Registration number
+          <input
+            class="control"
+            type="text"
+            formControlName="regNo"
+            name="regNo"
+            maxlength="15"
+            autocomplete="off"
+            required
+          >
+          @if (detailForm.controls.regNo.touched && detailForm.controls.regNo.invalid) {
+            <span class="field-error">
+              @if (detailForm.controls.regNo.hasError('required')) {
+                Registration number is required.
+              } @else if (detailForm.controls.regNo.hasError('maxlength')) {
+                Registration number must be 15 characters or fewer.
+              }
+            </span>
+          }
+        </label>
+        <label class="field">
+          Make
+          <select class="control" formControlName="carMakeId" name="carMakeId" required>
+            <option value="">Select…</option>
+            @if (detailFallback().make; as fallbackMake) {
+              <option [value]="fallbackMake.value">{{ fallbackMake.label }}</option>
+            }
+            @for (make of carMakes(); track make.id) {
+              <option [value]="make.id">{{ make.name }}</option>
+            }
+          </select>
+          @if (detailForm.controls.carMakeId.touched && detailForm.controls.carMakeId.invalid) {
+            <span class="field-error">Make is required.</span>
+          }
+        </label>
+        <label class="field">
+          Model
+          <select class="control" formControlName="carModelId" name="carModelId" required>
+            <option value="">Select…</option>
+            @if (detailFallback().model; as fallbackModel) {
+              <option [value]="fallbackModel.value">{{ fallbackModel.label }}</option>
+            }
+            @for (model of detailSelectedModels(); track model.id) {
+              <option [value]="model.id">{{ model.name }}</option>
+            }
+          </select>
+          @if (detailForm.controls.carModelId.touched && detailForm.controls.carModelId.invalid) {
+            <span class="field-error">Model is required.</span>
+          }
+        </label>
+        <label class="field">
+          Driver
+          <select class="control" formControlName="driverId" name="driverId" required>
+            <option value="">Select…</option>
+            @if (detailFallback().driver; as fallbackDriver) {
+              <option [value]="fallbackDriver.value">{{ fallbackDriver.label }}</option>
+            }
+            @for (driver of drivers(); track driver.id) {
+              <option [value]="driver.id">{{ driver.name }}</option>
+            }
+          </select>
+          @if (detailForm.controls.driverId.touched && detailForm.controls.driverId.invalid) {
+            <span class="field-error">Driver is required.</span>
+          }
+        </label>
+        <label class="field">
+          Package type
+          <select class="control" formControlName="packageTypeId" name="packageTypeId">
+            <option value="">None</option>
+            @if (detailFallback().packageType; as fallbackPackageType) {
+              <option [value]="fallbackPackageType.value">{{ fallbackPackageType.label }}</option>
+            }
+            @for (type of packageTypes(); track type.id) {
+              <option [value]="type.id">{{ type.name }}</option>
+            }
+          </select>
+        </label>
+        <label class="field">
+          Colour
+          <input class="control" type="text" formControlName="color" name="color" autocomplete="off">
+        </label>
+        <label class="checkbox-field">
+          <input type="checkbox" formControlName="isActive" name="isActive"> Active
+        </label>
+        <label class="checkbox-field">
+          <input type="checkbox" formControlName="verified" name="verified"> Verified
+        </label>
+      }
+    </div>
+    <footer class="modal-footer">
+      @if (detailMode() === 'edit') {
+        <button
+          type="button"
+          class="btn btn-outline"
+          [disabled]="detailSaving()"
+          (click)="cancelEdit()"
+        >
+          Cancel
+        </button>
+        <button type="submit" class="btn btn-primary" [disabled]="detailSaving()">
+          {{ detailSaving() ? 'Saving…' : 'Save changes' }}
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="btn btn-outline"
+          command="close"
+          commandfor="vehicle-detail-modal"
+          [disabled]="detailSaving()"
+          (click)="onDetailCloseRequest()"
+        >
+          Close
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="!canEdit() || detailSaving()"
+          (click)="enterEditMode()"
+        >
+          Edit
+        </button>
+      }
     </footer>
   </form>
 </dialog>

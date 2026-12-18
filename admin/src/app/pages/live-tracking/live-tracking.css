@@ -1,0 +1,13 @@
+:host {
+  display: block;
+}
+
+.map-card {
+  overflow: hidden;
+}
+
+.map-container {
+  width: 100%;
+  height: calc(100dvh - 220px);
+  min-height: 420px;
+}

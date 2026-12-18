@@ -66,7 +66,7 @@ describe('DashboardShell', () => {
     sessionStorage.clear();
   });
 
-  const create = async (active: 'orders' | 'fleet' = 'orders'): Promise<void> => {
+  const create = async (active: 'orders' | 'fleet' | 'live-tracking' = 'orders'): Promise<void> => {
     fixture = TestBed.createComponent(DashboardShell);
     component = fixture.componentInstance;
     fixture.componentRef.setInput('active', active);
@@ -115,6 +115,29 @@ describe('DashboardShell', () => {
     const vehiclesLink = submenuLink('Vehicles');
     expect(vehiclesLink.classList.contains('active')).toBe(true);
     expect(vehiclesLink.getAttribute('aria-current')).toBe('page');
+    const liveTrackingLink = submenuLink('Live tracking');
+    expect(liveTrackingLink.getAttribute('href')).toBe('/live-tracking');
+    expect(liveTrackingLink.classList.contains('active')).toBe(false);
+    expect(liveTrackingLink.getAttribute('aria-current')).toBeNull();
+    const ordersLink = submenuLink('Orders');
+    expect(ordersLink.classList.contains('active')).toBe(false);
+    expect(ordersLink.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('opens Fleet Management and activates Live tracking for the live-tracking section', async () => {
+    await create('live-tracking');
+
+    const [fleetDetails, ordersDetails] = details();
+    expect(fleetDetails.open).toBe(true);
+    expect(ordersDetails.open).toBe(false);
+    const liveTrackingLink = submenuLink('Live tracking');
+    expect(liveTrackingLink.getAttribute('href')).toBe('/live-tracking');
+    expect(liveTrackingLink.classList.contains('active')).toBe(true);
+    expect(liveTrackingLink.getAttribute('aria-current')).toBe('page');
+    expect(liveTrackingLink.querySelector('.fa-map-location-dot')).not.toBeNull();
+    const vehiclesLink = submenuLink('Vehicles');
+    expect(vehiclesLink.classList.contains('active')).toBe(false);
+    expect(vehiclesLink.getAttribute('aria-current')).toBeNull();
     const ordersLink = submenuLink('Orders');
     expect(ordersLink.classList.contains('active')).toBe(false);
     expect(ordersLink.getAttribute('aria-current')).toBeNull();

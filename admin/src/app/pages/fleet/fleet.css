@@ -22,6 +22,39 @@
   font-weight: 500;
 }
 
+.skeleton-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.skeleton-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .control.ng-invalid.ng-touched {
   border-color: var(--danger);
+}
+
+.control:disabled {
+  background: var(--bg);
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.clickable-row {
+  cursor: pointer;
+}
+
+.clickable-row:hover td {
+  background: var(--tint);
+}
+
+.clickable-row:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
 }

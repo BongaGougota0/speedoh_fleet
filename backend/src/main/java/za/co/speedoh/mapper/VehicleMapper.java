@@ -6,6 +6,7 @@ import za.co.speedoh.entity.PackageType;
 import za.co.speedoh.entity.User;
 import za.co.speedoh.entity.Vehicle;
 
+import java.util.List;
 import java.util.Objects;
 
 public final class VehicleMapper {
@@ -33,7 +34,8 @@ public final class VehicleMapper {
                 Objects.isNull(packageType) ? null : packageType.getId(),
                 Objects.isNull(packageType) ? null : packageType.getName(),
                 vehicle.getCreatedAt(),
-                vehicle.getUpdatedAt()
+                vehicle.getUpdatedAt(),
+                List.of()
         );
     }
 

@@ -14,6 +14,7 @@ export interface VehicleResponse {
   packageTypeName: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+  images: string[];
 }
 
 export interface CreateVehicleRequest {
@@ -25,6 +26,8 @@ export interface CreateVehicleRequest {
   isActive: boolean;
   verified: boolean;
 }
+
+export type UpdateVehicleRequest = CreateVehicleRequest;
 
 export interface CarModel {
   id: number;

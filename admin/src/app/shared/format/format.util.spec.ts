@@ -1,4 +1,4 @@
-import { formatDateTime, formatOrderStatus, formatZar } from './format.util';
+import { formatDateTime, formatOrderStatus, formatSchedule, formatZar } from './format.util';
 
 describe('format utilities', () => {
   describe('formatOrderStatus', () => {
@@ -58,6 +58,22 @@ describe('format utilities', () => {
       expect(formatDateTime('')).toBe('—');
       expect(formatDateTime('not-a-date')).toBe('—');
       expect(formatDateTime('2026-13-01T08:00:00')).toBe('—');
+    });
+  });
+
+  describe('formatSchedule', () => {
+    it('combines a date and time into the shared date-time format', () => {
+      expect(formatSchedule('2026-02-01', '08:00:00')).toBe('01 Feb 2026 08:00 am');
+      expect(formatSchedule('2026-04-06', '18:42')).toBe('06 Apr 2026 06:42 pm');
+    });
+
+    it('returns an em dash when either part is missing or invalid', () => {
+      expect(formatSchedule(null, '08:00')).toBe('—');
+      expect(formatSchedule('2026-02-01', null)).toBe('—');
+      expect(formatSchedule(undefined, undefined)).toBe('—');
+      expect(formatSchedule('2026-02-01', '08:00:00')).toBe('01 Feb 2026 08:00 am');
+      expect(formatSchedule('not-a-date', '08:00')).toBe('—');
+      expect(formatSchedule('2026-02-01', 'not-a-time')).toBe('—');
     });
   });
 });

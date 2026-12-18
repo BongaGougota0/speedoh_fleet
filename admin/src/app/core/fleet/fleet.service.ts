@@ -7,6 +7,7 @@ import {
   CreateVehicleRequest,
   Driver,
   PackageType,
+  UpdateVehicleRequest,
   VehicleResponse,
 } from './fleet.models';
 
@@ -19,10 +20,11 @@ export class FleetService {
   }
 
   createVehicle(payload: CreateVehicleRequest): Observable<VehicleResponse> {
-    return this.http.post<VehicleResponse>(
-      `${environment.apiBaseUrl}/api/vehicles`,
-      payload,
-    );
+    return this.http.post<VehicleResponse>(`${environment.apiBaseUrl}/api/vehicles`, payload);
+  }
+
+  updateVehicle(id: number, payload: UpdateVehicleRequest): Observable<VehicleResponse> {
+    return this.http.put<VehicleResponse>(`${environment.apiBaseUrl}/api/vehicles/${id}`, payload);
   }
 
   getCarMakes(): Observable<CarMake[]> {

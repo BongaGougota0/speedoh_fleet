@@ -8,6 +8,53 @@ export interface OrderResponse {
   createdAt: string | null;
 }
 
+export type OrderStatus = 'pending' | 'request' | 'review' | 'failed' | 'successful' | 'cancelled';
+
+export type EditableOrderStatus = Exclude<OrderStatus, 'cancelled'>;
+
+export interface OrderDetailResponse {
+  id: number;
+  code: string;
+  customerName: string | null;
+  customerEmail: string | null;
+  customerPhone: string | null;
+  status: OrderStatus;
+  driverId: number | null;
+  driverName: string | null;
+  packageTypeId: number | null;
+  packageTypeName: string | null;
+  paymentMethodName: string | null;
+  subTotal: number | null;
+  discount: number | null;
+  deliveryFee: number | null;
+  commission: number | null;
+  total: number | null;
+  pickupDate: string | null;
+  pickupTime: string | null;
+  deliveryDate: string | null;
+  deliveryTime: string | null;
+  weight: number | null;
+  width: number | null;
+  length: number | null;
+  height: number | null;
+  payer: boolean;
+  note: string | null;
+  reason: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  images: string[];
+}
+
+export interface UpdateOrderRequest {
+  driverId: number | null;
+  status: EditableOrderStatus;
+  note: string | null;
+}
+
+export interface CancelOrderRequest {
+  reason: string | null;
+}
+
 export interface OrderPageResponse {
   content: OrderResponse[];
   page: number;

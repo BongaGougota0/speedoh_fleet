@@ -3,13 +3,14 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { SiteHeader } from '../../shared/site-header/site-header';
 import { SiteFooter } from '../../shared/site-footer/site-footer';
+import { Skeleton } from '../../shared/skeleton/skeleton';
 import { AuthService } from '../../core/auth/auth.service';
 import { ToastService } from '../../core/toast/toast.service';
 import { problemDetailMessage } from '../../core/http/problem-detail';
 
 @Component({
   selector: 'app-login',
-  imports: [ReactiveFormsModule, SiteHeader, SiteFooter],
+  imports: [ReactiveFormsModule, SiteHeader, SiteFooter, Skeleton],
   templateUrl: './login.html',
   styleUrl: './login.css',
   host: { class: 'auth-page' },

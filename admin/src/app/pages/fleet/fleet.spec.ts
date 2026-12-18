@@ -70,6 +70,7 @@ function vehicle(overrides: Partial<VehicleResponse> = {}): VehicleResponse {
     packageTypeName: 'Standard',
     createdAt: '2026-02-01T08:00:00',
     updatedAt: null,
+    images: [],
     ...overrides,
   };
 }
@@ -219,6 +220,91 @@ describe('Fleet', () => {
 
   const normalizedText = (element: Element | null | undefined): string =>
     (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  const detailDialog = (): HTMLDialogElement =>
+    root.querySelector('#vehicle-detail-modal') as HTMLDialogElement;
+
+  const detailField = (name: string): HTMLInputElement | HTMLSelectElement =>
+    detailDialog().querySelector(`[name="${name}"]`) as HTMLInputElement | HTMLSelectElement;
+
+  const detailOptionTexts = (name: string): string[] =>
+    Array.from(detailField(name).querySelectorAll('option')).map((option) =>
+      (option.textContent ?? '').trim(),
+    );
+
+  const detailButtonWithText = (label: string): HTMLButtonElement =>
+    Array.from(detailDialog().querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => (button.textContent ?? '').trim() === label,
+    ) as HTMLButtonElement;
+
+  const detailSubmitButton = (): HTMLButtonElement =>
+    detailDialog().querySelector<HTMLButtonElement>('button[type="submit"]') as HTMLButtonElement;
+
+  const detailCloseIcon = (): HTMLButtonElement =>
+    detailDialog().querySelector<HTMLButtonElement>(
+      'button[aria-label="Close"]',
+    ) as HTMLButtonElement;
+
+  const detailEditButton = (): HTMLButtonElement => detailButtonWithText('Edit');
+
+  const detailImage = (): HTMLImageElement =>
+    detailDialog().querySelector('.slider-frame img') as HTMLImageElement;
+
+  const detailSliderNext = (): HTMLButtonElement =>
+    detailDialog().querySelector<HTMLButtonElement>(
+      'button[aria-label="Next image"]',
+    ) as HTMLButtonElement;
+
+  const stubDetailDialog = () => {
+    const showModal = vi.fn();
+    const close = vi.fn();
+    detailDialog().showModal = showModal;
+    detailDialog().close = close;
+    return { showModal, close };
+  };
+
+  const firstRow = (): HTMLTableRowElement =>
+    root.querySelector<HTMLTableRowElement>('tbody tr') as HTMLTableRowElement;
+
+  const openDetailRow = (row = firstRow()): void => {
+    row.click();
+    fixture.detectChanges();
+  };
+
+  const detailTypeInto = (name: string, value: string): void => {
+    const input = detailField(name) as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+  };
+
+  const detailSetValue = (name: string, value: string): void => {
+    const select = detailField(name);
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+  };
+
+  const detailSetChecked = (name: string, checked: boolean): void => {
+    const input = detailField(name) as HTMLInputElement;
+    input.checked = checked;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+  };
+
+  const detailFormElement = (): HTMLFormElement =>
+    detailDialog().querySelector('form') as HTMLFormElement;
+
+  const submitDetailForm = (): Event => {
+    const event = new Event('submit', { bubbles: true, cancelable: true });
+    detailFormElement().dispatchEvent(event);
+    return event;
+  };
+
+  const enterDetailEdit = (): void => {
+    detailEditButton().click();
+    fixture.detectChanges();
+  };
 
   it('loads vehicles and reference data in parallel and renders the vehicle table', () => {
     create();
@@ -836,6 +922,532 @@ describe('Fleet', () => {
     expect(navigate).toHaveBeenCalledWith(['/login']);
     expect(submitButton().disabled).toBe(false);
     expect((field('regNo') as HTMLInputElement).value).toBe('CA12345');
+  });
+
+  it('marks rows focusable and opens the detail view modal on click without HTTP', () => {
+    create();
+    flushInitial([vehicle()], undefined);
+    const row = firstRow();
+    expect(row.classList.contains('clickable-row')).toBe(true);
+    expect(row.getAttribute('tabindex')).toBe('0');
+    expect(row.querySelectorAll('button')).toHaveLength(0);
+
+    const { showModal, close } = stubDetailDialog();
+    openDetailRow(row);
+
+    expect(showModal).toHaveBeenCalledTimes(1);
+    httpMock.expectNone(() => true);
+    expect(detailDialog().querySelector('#vehicle-detail-title')?.textContent?.trim()).toBe(
+      'Vehicle details',
+    );
+    expect(detailImage().getAttribute('src')).toBe('assets/placeholder-1.svg');
+    expect(detailImage().alt).toBe('No image available');
+    expect(detailDialog().querySelectorAll('.slider-dot')).toHaveLength(3);
+    expect((detailField('regNo') as HTMLInputElement).value).toBe('GP1234');
+    expect(detailField('carMakeId').value).toBe('1');
+    expect(detailField('carModelId').value).toBe('10');
+    expect(detailField('driverId').value).toBe('1');
+    expect(detailField('packageTypeId').value).toBe('5');
+    expect((detailField('color') as HTMLInputElement).value).toBe('White');
+    expect((detailField('isActive') as HTMLInputElement).checked).toBe(true);
+    expect((detailField('verified') as HTMLInputElement).checked).toBe(true);
+    for (const name of [
+      'regNo',
+      'carMakeId',
+      'carModelId',
+      'driverId',
+      'packageTypeId',
+      'color',
+      'isActive',
+      'verified',
+    ]) {
+      expect(detailField(name).disabled).toBe(true);
+    }
+    expect(detailButtonWithText('Close').disabled).toBe(false);
+    expect(detailEditButton().disabled).toBe(false);
+    expect(detailDialog().querySelector('button[type="submit"]')).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('activates rows with Enter and Space and ignores other keys', () => {
+    create();
+    flushInitial([vehicle()], undefined);
+    const { showModal } = stubDetailDialog();
+    const row = firstRow();
+
+    const enter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    row.dispatchEvent(enter);
+    fixture.detectChanges();
+    expect(enter.defaultPrevented).toBe(true);
+    expect(showModal).toHaveBeenCalledTimes(1);
+
+    detailCloseIcon().click();
+    fixture.detectChanges();
+
+    const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    row.dispatchEvent(space);
+    fixture.detectChanges();
+    expect(space.defaultPrevented).toBe(true);
+    expect(showModal).toHaveBeenCalledTimes(2);
+
+    detailCloseIcon().click();
+    fixture.detectChanges();
+
+    const other = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+    row.dispatchEvent(other);
+    fixture.detectChanges();
+    expect(other.defaultPrevented).toBe(false);
+    expect(showModal).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders real image URLs in the vehicle detail slider when provided', () => {
+    create();
+    flushInitial([vehicle({ images: ['assets/one.jpg', 'assets/two.jpg'] })], undefined);
+    stubDetailDialog();
+    openDetailRow();
+
+    expect(detailImage().getAttribute('src')).toBe('assets/one.jpg');
+    expect(detailImage().alt).toBe('Vehicle images image 1 of 2');
+    detailSliderNext().click();
+    fixture.detectChanges();
+    expect(detailImage().getAttribute('src')).toBe('assets/two.jpg');
+    expect(detailImage().alt).toBe('Vehicle images image 2 of 2');
+  });
+
+  it('enters edit mode, cascades make to model, validates, and restores values on cancel', () => {
+    create();
+    flushInitial([vehicle()], undefined);
+    const { close } = stubDetailDialog();
+    openDetailRow();
+    enterDetailEdit();
+
+    expect(detailDialog().querySelector('#vehicle-detail-title')?.textContent?.trim()).toBe(
+      'Edit vehicle',
+    );
+    for (const name of [
+      'regNo',
+      'carMakeId',
+      'carModelId',
+      'driverId',
+      'packageTypeId',
+      'color',
+      'isActive',
+      'verified',
+    ]) {
+      expect(detailField(name).disabled).toBe(false);
+    }
+    expect(detailOptionTexts('carMakeId')).toEqual(['Select…', 'Toyota', 'Ford']);
+    expect(detailOptionTexts('carModelId')).toEqual(['Select…', 'Corolla', 'Hilux']);
+    expect(detailOptionTexts('driverId')).toEqual(['Select…', 'Sipho Ndlovu', 'Lerato Mokoena']);
+    expect(detailOptionTexts('packageTypeId')).toEqual(['None', 'Standard', 'Express']);
+    expect(detailButtonWithText('Cancel').disabled).toBe(false);
+    expect(detailSubmitButton().textContent?.trim()).toBe('Save changes');
+
+    detailSetValue('carMakeId', '2');
+    expect(detailField('carModelId').value).toBe('');
+    expect(detailOptionTexts('carModelId')).toEqual(['Select…', 'Ranger']);
+    expect(detailField('carModelId').disabled).toBe(false);
+    detailSetValue('carModelId', '20');
+    detailTypeInto('regNo', 'CA12345');
+    detailSetValue('driverId', '2');
+    detailTypeInto('color', 'Blue');
+    detailSetChecked('isActive', false);
+    detailSetChecked('verified', true);
+
+    detailButtonWithText('Cancel').click();
+    fixture.detectChanges();
+
+    expect(detailDialog().querySelector('#vehicle-detail-title')?.textContent?.trim()).toBe(
+      'Vehicle details',
+    );
+    expect((detailField('regNo') as HTMLInputElement).value).toBe('GP1234');
+    expect(detailField('carMakeId').value).toBe('1');
+    expect(detailField('carModelId').value).toBe('10');
+    expect(detailField('driverId').value).toBe('1');
+    expect(detailField('packageTypeId').value).toBe('5');
+    expect((detailField('color') as HTMLInputElement).value).toBe('White');
+    expect((detailField('isActive') as HTMLInputElement).checked).toBe(true);
+    expect((detailField('verified') as HTMLInputElement).checked).toBe(true);
+    for (const name of [
+      'regNo',
+      'carMakeId',
+      'carModelId',
+      'driverId',
+      'packageTypeId',
+      'color',
+      'isActive',
+      'verified',
+    ]) {
+      expect(detailField(name).disabled).toBe(true);
+    }
+    httpMock.expectNone((request) => request.method === 'PUT');
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('blocks invalid detail edits with inline errors and never sends PUT', () => {
+    create();
+    flushInitial([vehicle()], undefined);
+    stubDetailDialog();
+    openDetailRow();
+    enterDetailEdit();
+
+    detailTypeInto('regNo', '');
+    detailSetValue('carMakeId', '');
+    detailSetValue('driverId', '');
+    const event = submitDetailForm();
+    fixture.detectChanges();
+
+    expect(event.defaultPrevented).toBe(true);
+    httpMock.expectNone((request) => request.method === 'PUT');
+    const errors = Array.from(detailDialog().querySelectorAll('.field-error')).map(normalizedText);
+    expect(errors).toContain('Registration number is required.');
+    expect(errors).toContain('Make is required.');
+    expect(errors).toContain('Driver is required.');
+
+    detailSetValue('carMakeId', '1');
+    detailSetValue('carModelId', '10');
+    detailTypeInto('regNo', '1234567890123456');
+    submitDetailForm();
+    fixture.detectChanges();
+    const lengthErrors = Array.from(detailDialog().querySelectorAll('.field-error')).map(
+      normalizedText,
+    );
+    expect(lengthErrors).toContain('Registration number must be 15 characters or fewer.');
+    httpMock.expectNone((request) => request.method === 'PUT');
+  });
+
+  it('saves detail edits with PUT, blocks closing while pending, updates the row in place and toasts', () => {
+    create();
+    flushInitial(
+      [
+        vehicle(),
+        vehicle({
+          id: 2,
+          regNo: 'CA999',
+          carMakeId: 2,
+          carMakeName: 'Ford',
+          carModelId: 20,
+          carModelName: 'Ranger',
+          driverId: 2,
+          driverName: 'Lerato Mokoena',
+          packageTypeId: 6,
+          packageTypeName: 'Express',
+          color: 'Red',
+          isActive: true,
+          verified: false,
+        }),
+      ],
+      undefined,
+    );
+    const { close } = stubDetailDialog();
+    const secondRow = root.querySelectorAll<HTMLTableRowElement>('tbody tr')[1];
+    openDetailRow(secondRow);
+    enterDetailEdit();
+    detailTypeInto('regNo', '  CA12345  ');
+    detailTypeInto('color', '  Blue  ');
+    detailSetValue('carMakeId', '2');
+    detailSetValue('carModelId', '20');
+    detailSetValue('driverId', '2');
+    detailSetValue('packageTypeId', '6');
+    detailSetChecked('isActive', false);
+    detailSetChecked('verified', true);
+
+    submitDetailForm();
+    fixture.detectChanges();
+
+    const put = httpMock.expectOne(
+      (request) => request.method === 'PUT' && request.url === `${VEHICLES_URL}/2`,
+    );
+    expect(put.request.body).toEqual({
+      regNo: 'CA12345',
+      color: 'Blue',
+      carModelId: 20,
+      driverId: 2,
+      packageTypeId: 6,
+      isActive: false,
+      verified: true,
+    });
+    const status = detailDialog().querySelector('[role="status"]');
+    expect(status?.textContent).toContain('Saving vehicle…');
+    expect(status?.getAttribute('aria-busy')).toBe('true');
+    expect(detailSubmitButton().disabled).toBe(true);
+    expect(detailSubmitButton().textContent?.trim()).toBe('Saving…');
+    expect(detailButtonWithText('Cancel').disabled).toBe(true);
+    expect(detailCloseIcon().disabled).toBe(true);
+    const cancelEvent = new Event('cancel', { cancelable: true });
+    detailDialog().dispatchEvent(cancelEvent);
+    expect(cancelEvent.defaultPrevented).toBe(true);
+    detailCloseIcon().click();
+    expect(close).not.toHaveBeenCalled();
+
+    put.flush(
+      vehicle({
+        id: 2,
+        regNo: 'CA12345',
+        color: 'Blue',
+        carMakeId: 2,
+        carMakeName: 'Ford',
+        carModelId: 20,
+        carModelName: 'Ranger',
+        driverId: 2,
+        driverName: 'Lerato Mokoena',
+        packageTypeId: 6,
+        packageTypeName: 'Express',
+        isActive: false,
+        verified: true,
+      }),
+    );
+    fixture.detectChanges();
+
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(fire).toHaveBeenCalledTimes(1);
+    expect(fire).toHaveBeenCalledWith(
+      expect.objectContaining({
+        toast: true,
+        icon: 'success',
+        titleText: 'Vehicle updated.',
+      }),
+    );
+    const rows = Array.from(root.querySelectorAll<HTMLTableRowElement>('tbody tr'));
+    expect(rows).toHaveLength(2);
+    expect(Array.from(rows[0].querySelectorAll('td')).map(normalizedText)).toEqual([
+      'GP1234',
+      'Toyota',
+      'Corolla',
+      'Sipho Ndlovu',
+      'Standard',
+      'White',
+      'Active',
+      'Verified',
+    ]);
+    expect(Array.from(rows[1].querySelectorAll('td')).map(normalizedText)).toEqual([
+      'CA12345',
+      'Ford',
+      'Ranger',
+      'Lerato Mokoena',
+      'Express',
+      'Blue',
+      'Inactive',
+      'Verified',
+    ]);
+    httpMock.expectNone((request) => request.method === 'GET' && request.url === VEHICLES_URL);
+  });
+
+  it('keeps edit mode with values and shows the ProblemDetail detail on update failure', () => {
+    create();
+    flushInitial([vehicle()], undefined);
+    const { close } = stubDetailDialog();
+    openDetailRow();
+    enterDetailEdit();
+    detailTypeInto('regNo', 'CA12345');
+    submitDetailForm();
+    fixture.detectChanges();
+    httpMock
+      .expectOne((request) => request.method === 'PUT' && request.url === `${VEHICLES_URL}/1`)
+      .flush(
+        {
+          title: 'Conflict',
+          status: 409,
+          detail: 'A vehicle with this registration number already exists.',
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+    fixture.detectChanges();
+
+    expect(close).not.toHaveBeenCalled();
+    expect(detailDialog().querySelector('#vehicle-detail-title')?.textContent?.trim()).toBe(
+      'Edit vehicle',
+    );
+    expect((detailField('regNo') as HTMLInputElement).value).toBe('CA12345');
+    expect(detailDialog().querySelector('[role="status"]')).toBeNull();
+    expect(detailSubmitButton().disabled).toBe(false);
+    expect(detailSubmitButton().textContent?.trim()).toBe('Save changes');
+    expect(fire).toHaveBeenCalledTimes(1);
+    expect(fire).toHaveBeenCalledWith(
+      expect.objectContaining({
+        toast: true,
+        icon: 'error',
+        titleText: 'A vehicle with this registration number already exists.',
+      }),
+    );
+  });
+
+  it('shows the fallback error toast when vehicle update fails without a detail', () => {
+    create();
+    flushInitial([vehicle()], undefined);
+    const { close } = stubDetailDialog();
+    openDetailRow();
+    enterDetailEdit();
+    detailTypeInto('regNo', 'CA12345');
+    submitDetailForm();
+    fixture.detectChanges();
+    httpMock
+      .expectOne((request) => request.method === 'PUT' && request.url === `${VEHICLES_URL}/1`)
+      .flush(
+        { title: 'Internal Server Error', status: 500 },
+        { status: 500, statusText: 'Internal Server Error' },
+      );
+    fixture.detectChanges();
+
+    expect(close).not.toHaveBeenCalled();
+    expect((detailField('regNo') as HTMLInputElement).value).toBe('CA12345');
+    expect(detailSubmitButton().disabled).toBe(false);
+    expect(fire).toHaveBeenCalledTimes(1);
+    expect(fire).toHaveBeenCalledWith(
+      expect.objectContaining({
+        icon: 'error',
+        titleText: 'Could not update vehicle. Please try again.',
+      }),
+    );
+  });
+
+  it('relies on the interceptor for 401 update responses without a component error toast', () => {
+    create();
+    flushInitial([vehicle()], undefined);
+    const { close } = stubDetailDialog();
+    openDetailRow();
+    enterDetailEdit();
+    detailTypeInto('regNo', 'CA12345');
+    submitDetailForm();
+    fixture.detectChanges();
+    httpMock
+      .expectOne((request) => request.method === 'PUT' && request.url === `${VEHICLES_URL}/1`)
+      .flush({ detail: 'Invalid or expired token' }, { status: 401, statusText: 'Unauthorized' });
+    fixture.detectChanges();
+
+    expect(close).not.toHaveBeenCalled();
+    expect(fire).toHaveBeenCalledTimes(1);
+    expect(fire).toHaveBeenCalledWith(
+      expect.objectContaining({
+        icon: 'warning',
+        titleText: 'Your session has expired. Please log in again.',
+      }),
+    );
+    expect(fire).not.toHaveBeenCalledWith(expect.objectContaining({ icon: 'error' }));
+    expect(navigate).toHaveBeenCalledWith(['/login']);
+    expect(detailSubmitButton().disabled).toBe(false);
+    expect((detailField('regNo') as HTMLInputElement).value).toBe('CA12345');
+  });
+
+  it('shows the options skeleton on open and repopulates the detail form when options finish loading', () => {
+    create();
+    const requests = initialRequests();
+    requests.vehicles.flush([vehicle()]);
+    fixture.detectChanges();
+    const { showModal } = stubDetailDialog();
+
+    openDetailRow();
+
+    expect(showModal).toHaveBeenCalledTimes(1);
+    expect(detailDialog().querySelector('[role="status"]')?.textContent).toContain(
+      'Loading form options…',
+    );
+    expect(detailEditButton().disabled).toBe(true);
+
+    flushOptions(requests);
+    fixture.detectChanges();
+
+    expect(detailDialog().querySelector('[role="status"]')).toBeNull();
+    expect(detailImage().getAttribute('src')).toBe('assets/placeholder-1.svg');
+    expect((detailField('regNo') as HTMLInputElement).value).toBe('GP1234');
+    expect(detailField('carMakeId').value).toBe('1');
+    expect(detailField('carModelId').value).toBe('10');
+    expect(detailField('driverId').value).toBe('1');
+    expect(detailField('packageTypeId').value).toBe('5');
+    expect(detailEditButton().disabled).toBe(false);
+  });
+
+  it('falls back to row names and disables Edit when options fail, reloading options on reopen', () => {
+    create();
+    const requests = initialRequests();
+    requests.vehicles.flush([vehicle()]);
+    requests.makes.flush({ detail: 'boom' }, { status: 500, statusText: 'Internal Server Error' });
+    requests.drivers.flush(
+      { detail: 'boom' },
+      { status: 500, statusText: 'Internal Server Error' },
+    );
+    requests.packageTypes.flush(
+      { detail: 'boom' },
+      { status: 500, statusText: 'Internal Server Error' },
+    );
+    fixture.detectChanges();
+    expect(fire).toHaveBeenCalledWith(
+      expect.objectContaining({
+        toast: true,
+        icon: 'error',
+        titleText: 'Could not load form options.',
+      }),
+    );
+    stubDetailDialog();
+    const selectedText = (name: string): string => {
+      const select = detailField(name) as HTMLSelectElement;
+      return (
+        Array.from(select.options).find((option) => option.value === select.value)?.textContent ??
+        ''
+      ).trim();
+    };
+
+    openDetailRow();
+
+    httpMock.expectNone(() => true);
+    expect(detailDialog().querySelector('[role="status"]')).toBeNull();
+    expect((detailField('regNo') as HTMLInputElement).value).toBe('GP1234');
+    expect(selectedText('carMakeId')).toBe('Toyota');
+    expect(selectedText('carModelId')).toBe('Corolla');
+    expect(selectedText('driverId')).toBe('Sipho Ndlovu');
+    expect(selectedText('packageTypeId')).toBe('Standard');
+    expect(detailField('carMakeId').disabled).toBe(true);
+    expect(detailField('driverId').disabled).toBe(true);
+    expect(detailEditButton().disabled).toBe(true);
+
+    detailButtonWithText('Close').click();
+    fixture.detectChanges();
+    openDetailRow();
+
+    const reloadMakes = httpMock.expectOne(
+      (request) => request.method === 'GET' && request.url === MAKES_URL,
+    );
+    const reloadDrivers = httpMock.expectOne(
+      (request) => request.method === 'GET' && request.url === DRIVERS_URL,
+    );
+    const reloadPackageTypes = httpMock.expectOne(
+      (request) => request.method === 'GET' && request.url === PACKAGE_TYPES_URL,
+    );
+    expect(detailDialog().querySelector('[role="status"]')?.textContent).toContain(
+      'Loading form options…',
+    );
+    reloadMakes.flush(makes);
+    reloadDrivers.flush(drivers);
+    reloadPackageTypes.flush(packageTypes);
+    fixture.detectChanges();
+
+    expect(detailDialog().querySelector('[role="status"]')).toBeNull();
+    expect(detailOptionTexts('carMakeId')).toEqual(['Select…', 'Toyota', 'Ford']);
+    expect(detailOptionTexts('driverId')).toEqual(['Select…', 'Sipho Ndlovu', 'Lerato Mokoena']);
+    expect(detailEditButton().disabled).toBe(false);
+  });
+
+  it('resets the detail modal state when closed and allows Esc when idle', () => {
+    create();
+    flushInitial([vehicle()], undefined);
+    const { close } = stubDetailDialog();
+    openDetailRow();
+
+    const cancelEvent = new Event('cancel', { cancelable: true });
+    detailDialog().dispatchEvent(cancelEvent);
+    expect(cancelEvent.defaultPrevented).toBe(false);
+    detailDialog().dispatchEvent(new Event('close'));
+    fixture.detectChanges();
+
+    expect((detailField('regNo') as HTMLInputElement).value).toBe('');
+    expect(detailField('carMakeId').value).toBe('');
+    expect((detailField('isActive') as HTMLInputElement).checked).toBe(true);
+    expect(detailField('regNo').disabled).toBe(true);
+    expect(close).not.toHaveBeenCalled();
   });
 
   it('preserves command/commandfor fallback behavior and cleans up listeners on destroy', () => {

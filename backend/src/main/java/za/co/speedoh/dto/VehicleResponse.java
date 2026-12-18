@@ -1,6 +1,7 @@
 package za.co.speedoh.dto;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 public record VehicleResponse(
         Long id,
@@ -17,5 +18,6 @@ public record VehicleResponse(
         Long packageTypeId,
         String packageTypeName,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt) {
+        LocalDateTime updatedAt,
+        List<String> images) {
 }
