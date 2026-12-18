@@ -34,10 +34,11 @@ class MigrationSeedIntegrationTest extends AbstractIntegrationTest {
             "auto_assignments", "banners", "cancellation_reasons", "car_makes", "car_models",
             "cities", "commissions", "content_pages", "countries", "coupon_user", "coupons",
             "currencies", "days", "delivery_addresses", "delivery_zone_points", "delivery_zones",
-            "document_requests", "earneds", "earning_reports", "earnings", "extensions", "faqs",
-            "fees", "firebase_notifications", "fleet_user", "fleet_vehicle", "fleets",
-            "loyalty_point_reports", "loyalty_points", "media", "model_has_permissions",
-            "model_has_roles", "nav_menus", "onboardings", "order_stops", "orders", "otps",
+            "document_requests", "driver_locations", "earneds", "earning_reports", "earnings",
+            "extensions", "faqs", "fees", "firebase_notifications", "fleet_user", "fleet_vehicle",
+            "fleets", "loyalty_point_reports", "loyalty_points", "media", "model_has_permissions",
+            "model_has_roles", "nav_menus", "onboardings", "order_images", "order_stops", "orders",
+            "otps",
             "outstanding_balances", "package_type_pricings", "package_types", "payment_accounts",
             "payment_methods", "payments", "payouts", "permissions", "push_notifications",
             "ratings", "referrals", "refunds", "remittances", "role_has_permissions", "roles",
@@ -89,7 +90,7 @@ class MigrationSeedIntegrationTest extends AbstractIntegrationTest {
         );
 
         assertThat(tables)
-                .hasSize(63)
+                .hasSize(65)
                 .containsExactlyInAnyOrderElementsOf(EXPECTED_TABLES);
         assertThat(tables)
                 .doesNotContainAnyElementsOf(EXCLUDED_TABLES);
@@ -620,6 +621,152 @@ class MigrationSeedIntegrationTest extends AbstractIntegrationTest {
                 Integer.class
         );
         assertThat(ordersWithoutSingleCommission).isZero();
+    }
+
+    @Test
+    void v4PortalSupportSchema() {
+        var deliveryStatusColumn = jdbcTemplate.queryForMap(
+                "SELECT data_type, character_maximum_length, is_nullable, column_default "
+                        + "FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'orders' "
+                        + "AND column_name = 'delivery_status'"
+        );
+        assertThat(deliveryStatusColumn.get("data_type")).isEqualTo("character varying");
+        assertThat(((Number) deliveryStatusColumn.get("character_maximum_length")).intValue()).isEqualTo(191);
+        assertThat(deliveryStatusColumn.get("is_nullable")).isEqualTo("NO");
+        assertThat((String) deliveryStatusColumn.get("column_default")).contains("pending");
+
+        var completedAtColumn = jdbcTemplate.queryForMap(
+                "SELECT data_type, is_nullable FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'orders' "
+                        + "AND column_name = 'completed_at'"
+        );
+        assertThat(completedAtColumn.get("data_type")).isEqualTo("timestamp without time zone");
+        assertThat(completedAtColumn.get("is_nullable")).isEqualTo("YES");
+
+        var constraintType = jdbcTemplate.queryForObject(
+                "SELECT contype FROM pg_constraint WHERE conname = 'chk_orders_delivery_status'",
+                String.class
+        );
+        assertThat(constraintType).isEqualTo("c");
+        var constraintDefinition = jdbcTemplate.queryForObject(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'chk_orders_delivery_status'",
+                String.class
+        );
+        assertThat(constraintDefinition)
+                .contains("delivery_status")
+                .contains("pending")
+                .contains("completed");
+
+        var seededDeliveryStatuses = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM orders WHERE delivery_status = 'pending' AND completed_at IS NULL",
+                Integer.class
+        );
+        assertThat(seededDeliveryStatuses).isEqualTo(5);
+
+        var addressNullability = new HashMap<String, String>();
+        jdbcTemplate.query(
+                "SELECT column_name, is_nullable FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'delivery_addresses' "
+                        + "AND column_name IN ('latitude', 'longitude')",
+                rs -> {
+                    addressNullability.put(rs.getString("column_name"), rs.getString("is_nullable"));
+                }
+        );
+        assertThat(addressNullability)
+                .containsEntry("latitude", "YES")
+                .containsEntry("longitude", "YES");
+
+        var orderImageColumns = new HashMap<String, HashMap<String, Object>>();
+        jdbcTemplate.query(
+                "SELECT column_name, data_type, character_maximum_length, is_nullable "
+                        + "FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'order_images'",
+                rs -> {
+                    var details = new HashMap<String, Object>();
+                    details.put("data_type", rs.getString("data_type"));
+                    details.put("character_maximum_length", rs.getObject("character_maximum_length"));
+                    details.put("is_nullable", rs.getString("is_nullable"));
+                    orderImageColumns.put(rs.getString("column_name"), details);
+                }
+        );
+        assertThat(orderImageColumns).containsOnlyKeys(
+                "id", "order_id", "file_name", "url", "content_type",
+                "size_bytes", "created_at", "updated_at"
+        );
+        assertThat(orderImageColumns.get("file_name").get("character_maximum_length"))
+                .isEqualTo(191);
+        assertThat(orderImageColumns.get("url").get("character_maximum_length"))
+                .isEqualTo(512);
+        assertThat(orderImageColumns.get("content_type").get("character_maximum_length"))
+                .isEqualTo(191);
+        assertThat(orderImageColumns.get("size_bytes").get("data_type")).isEqualTo("bigint");
+        assertThat(orderImageColumns.get("url").get("is_nullable")).isEqualTo("NO");
+
+        var orderImagesFk = jdbcTemplate.queryForMap(
+                "SELECT delete_rule FROM information_schema.referential_constraints "
+                        + "WHERE constraint_schema = 'public' "
+                        + "AND constraint_name = 'order_images_order_id_foreign'"
+        );
+        assertThat(orderImagesFk.get("delete_rule")).isEqualTo("CASCADE");
+        var orderImagesIndex = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'public' "
+                        + "AND indexname = 'order_images_order_id_foreign'",
+                Integer.class
+        );
+        assertThat(orderImagesIndex).isEqualTo(1);
+
+        var driverLocationColumns = new HashMap<String, HashMap<String, Object>>();
+        jdbcTemplate.query(
+                "SELECT column_name, data_type, numeric_precision, numeric_scale, is_nullable "
+                        + "FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'driver_locations'",
+                rs -> {
+                    var details = new HashMap<String, Object>();
+                    details.put("data_type", rs.getString("data_type"));
+                    details.put("numeric_precision", rs.getObject("numeric_precision"));
+                    details.put("numeric_scale", rs.getObject("numeric_scale"));
+                    details.put("is_nullable", rs.getString("is_nullable"));
+                    driverLocationColumns.put(rs.getString("column_name"), details);
+                }
+        );
+        assertThat(driverLocationColumns).containsOnlyKeys(
+                "driver_id", "latitude", "longitude", "updated_at"
+        );
+        assertThat(driverLocationColumns.get("latitude").get("data_type")).isEqualTo("numeric");
+        assertThat(driverLocationColumns.get("latitude").get("numeric_precision"))
+                .isEqualTo(10);
+        assertThat(driverLocationColumns.get("latitude").get("numeric_scale"))
+                .isEqualTo(7);
+        assertThat(driverLocationColumns.get("longitude").get("numeric_precision"))
+                .isEqualTo(10);
+        assertThat(driverLocationColumns.get("longitude").get("numeric_scale"))
+                .isEqualTo(7);
+        assertThat(driverLocationColumns.get("updated_at").get("is_nullable")).isEqualTo("NO");
+
+        var driverLocationPrimaryKey = jdbcTemplate.queryForList(
+                "SELECT kcu.column_name FROM information_schema.table_constraints tc "
+                        + "JOIN information_schema.key_column_usage kcu "
+                        + "ON tc.constraint_name = kcu.constraint_name "
+                        + "WHERE tc.table_schema = 'public' AND tc.table_name = 'driver_locations' "
+                        + "AND tc.constraint_type = 'PRIMARY KEY'",
+                String.class
+        );
+        assertThat(driverLocationPrimaryKey).containsExactly("driver_id");
+
+        var driverLocationsFk = jdbcTemplate.queryForMap(
+                "SELECT delete_rule FROM information_schema.referential_constraints "
+                        + "WHERE constraint_schema = 'public' "
+                        + "AND constraint_name = 'driver_locations_driver_id_foreign'"
+        );
+        assertThat(driverLocationsFk.get("delete_rule")).isEqualTo("CASCADE");
+
+        var sequence = jdbcTemplate.queryForMap(
+                "SELECT start_value, increment_by FROM pg_sequences "
+                        + "WHERE schemaname = 'public' AND sequencename = 'order_code_seq'"
+        );
+        assertThat(((Number) sequence.get("start_value")).longValue()).isEqualTo(6L);
+        assertThat(((Number) sequence.get("increment_by")).longValue()).isEqualTo(1L);
     }
 
     @Test

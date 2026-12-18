@@ -15,7 +15,7 @@ import za.co.speedoh.dto.LoginRequest;
 import za.co.speedoh.dto.LoginResponse;
 import za.co.speedoh.entity.ModelHasRole;
 import za.co.speedoh.entity.User;
-import za.co.speedoh.exceptions.AdminRoleRequiredException;
+import za.co.speedoh.exceptions.AccountAccessDeniedException;
 import za.co.speedoh.exceptions.InvalidCredentialsException;
 import za.co.speedoh.mapper.AuthMapper;
 import za.co.speedoh.repository.RoleRepository;
@@ -26,11 +26,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 @Service
 public class AuthService {
 
-    private static final String ADMIN_ROLE = "admin";
+    private static final Set<String> ALLOWED_ROLES = Set.of("admin", "driver", "customer");
     private static final String TOKEN_TYPE = "Bearer";
     private static final String CLAIM_EMAIL = "email";
     private static final String CLAIM_NAME = "name";
@@ -58,8 +59,10 @@ public class AuthService {
     public LoginResponse login(LoginRequest request) {
         var user = authenticate(request);
         var roles = loadRoles(user);
-        if (!roles.contains(ADMIN_ROLE)) {
-            throw new AdminRoleRequiredException();
+        var hasAccess = roles.stream()
+                .anyMatch(ALLOWED_ROLES::contains);
+        if (!hasAccess) {
+            throw new AccountAccessDeniedException();
         }
         var issuedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         var expiresAt = issuedAt.plus(jwtProperties.expiration());

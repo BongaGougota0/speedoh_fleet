@@ -15,11 +15,21 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import za.co.speedoh.exceptions.AdminRoleRequiredException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import za.co.speedoh.exceptions.AccountAccessDeniedException;
 import za.co.speedoh.exceptions.DuplicateResourceException;
+import za.co.speedoh.exceptions.InvalidBookingDateException;
 import za.co.speedoh.exceptions.InvalidCredentialsException;
 import za.co.speedoh.exceptions.InvalidOrderStateException;
+import za.co.speedoh.exceptions.InvalidUploadException;
+import za.co.speedoh.exceptions.PricingUnavailableException;
 import za.co.speedoh.exceptions.ResourceNotFoundException;
+import za.co.speedoh.exceptions.UploadStorageException;
+
+import java.util.Objects;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -57,13 +67,37 @@ public class GlobalExceptionHandler {
                 .body(problem);
     }
 
-    @ExceptionHandler(AdminRoleRequiredException.class)
-    public ResponseEntity<ProblemDetail> handleAdminRoleRequired(AdminRoleRequiredException ex) {
+    @ExceptionHandler(AccountAccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleAccountAccessDenied(AccountAccessDeniedException ex) {
         var problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
         problem.setTitle("Forbidden");
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(problem);
+    }
+
+    @ExceptionHandler({PricingUnavailableException.class,
+            InvalidBookingDateException.class,
+            InvalidUploadException.class})
+    public ProblemDetail handleBadRequestDomain(RuntimeException ex) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Bad Request");
+        return problem;
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ProblemDetail handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex) {
+        return payloadTooLargeProblem();
+    }
+
+    @ExceptionHandler(MultipartException.class)
+    public ProblemDetail handleMultipart(MultipartException ex) {
+        if (hasCause(ex, MaxUploadSizeExceededException.class)) {
+            return payloadTooLargeProblem();
+        }
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Malformed or invalid request");
+        problem.setTitle("Bad Request");
+        return problem;
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class,
@@ -77,21 +111,59 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({HttpMessageNotReadableException.class,
             MethodArgumentTypeMismatchException.class,
-            MissingServletRequestParameterException.class})
+            MissingServletRequestParameterException.class,
+            MissingServletRequestPartException.class})
     public ProblemDetail handleMalformedRequest(Exception ex) {
         var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Malformed or invalid request");
         problem.setTitle("Bad Request");
         return problem;
     }
 
+    @ExceptionHandler(UploadStorageException.class)
+    public ProblemDetail handleUploadStorage(UploadStorageException ex) {
+        log.error("Upload storage failure", ex);
+        return genericServerErrorProblem();
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ProblemDetail handleNoResourceFound(NoResourceFoundException ex) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Resource not found");
+        problem.setTitle("Not Found");
+        return problem;
+    }
+
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpected(Exception ex) {
         log.error("Unexpected error occurred", ex);
+        return genericServerErrorProblem();
+    }
+
+    private ProblemDetail payloadTooLargeProblem() {
+        var problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.PAYLOAD_TOO_LARGE,
+                "Upload exceeds the allowed size"
+        );
+        problem.setTitle("Payload Too Large");
+        return problem;
+    }
+
+    private ProblemDetail genericServerErrorProblem() {
         var problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected error occurred"
         );
         problem.setTitle("Internal Server Error");
         return problem;
+    }
+
+    private boolean hasCause(Throwable throwable, Class<? extends Throwable> type) {
+        var current = throwable;
+        while (Objects.nonNull(current)) {
+            if (type.isInstance(current)) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 }

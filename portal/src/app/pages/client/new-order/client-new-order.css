@@ -1,0 +1,115 @@
+:host {
+  display: block;
+}
+
+.order-form {
+  padding: 24px;
+  display: grid;
+  gap: 20px;
+}
+
+.form-section {
+  display: grid;
+  gap: 14px;
+}
+
+.form-section + .form-section {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.form-section h3 {
+  font-size: 16px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.control.ng-invalid.ng-touched {
+  border-color: var(--danger);
+}
+
+textarea.control {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.option-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.option-retry {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.image-input {
+  padding: 8px 10px;
+}
+
+.image-previews {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.image-preview {
+  overflow: hidden;
+}
+
+.image-preview img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--bg);
+}
+
+.image-meta {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.image-name {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.image-meta .btn {
+  justify-self: start;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 700px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .order-form {
+    padding: 16px;
+  }
+}

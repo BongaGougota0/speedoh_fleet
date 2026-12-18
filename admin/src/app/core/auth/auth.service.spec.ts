@@ -2,7 +2,7 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { environment } from '../../../environments/environment';
-import { AUTH_TOKEN_STORAGE_KEY, LoginResponse } from './auth.models';
+import { AUTH_TOKEN_STORAGE_KEY, LoginResponse, hasAdminRole } from './auth.models';
 import { AuthService } from './auth.service';
 import { decodeJwtPayload, isJwtExpired } from './jwt.util';
 
@@ -207,6 +207,7 @@ describe('AuthService', () => {
     localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
     const auth = TestBed.inject(AuthService);
     expect(auth.isAuthenticated()).toBe(true);
+    expect(auth.isAdmin()).toBe(true);
 
     auth.logout();
 
@@ -215,6 +216,82 @@ describe('AuthService', () => {
     expect(auth.token()).toBeNull();
     expect(auth.user()).toBeNull();
     expect(auth.isAuthenticated()).toBe(false);
+    expect(auth.isAdmin()).toBe(false);
+  });
+
+  describe('isAdmin', () => {
+    it('returns false when no token is stored', () => {
+      const auth = TestBed.inject(AuthService);
+
+      expect(auth.isAdmin()).toBe(false);
+    });
+
+    it.each([
+      ['lowercase admin', ['admin']],
+      ['uppercase admin', ['ADMIN']],
+      ['mixed case admin', ['Admin']],
+      ['trimmed admin', [' admin ']],
+      ['mixed roles', ['driver', 'admin']],
+    ])('returns true for %s', (_label, roles) => {
+      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, makeToken(validPayload({ roles })));
+
+      const auth = TestBed.inject(AuthService);
+
+      expect(auth.isAdmin()).toBe(true);
+    });
+
+    it.each([
+      ['driver', ['driver']],
+      ['customer', ['customer']],
+      ['driver and customer', ['driver', 'customer']],
+      ['empty roles', []],
+      ['missing roles', undefined],
+    ])('returns false for %s', (_label, roles) => {
+      localStorage.setItem(
+        AUTH_TOKEN_STORAGE_KEY,
+        makeToken(validPayload({ roles: roles === undefined ? undefined : roles })),
+      );
+
+      const auth = TestBed.inject(AuthService);
+
+      expect(auth.isAdmin()).toBe(false);
+      expect(auth.isAuthenticated()).toBe(true);
+    });
+
+    it('restores an admin session from sessionStorage', () => {
+      sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, makeToken(validPayload()));
+
+      const auth = TestBed.inject(AuthService);
+
+      expect(auth.isAdmin()).toBe(true);
+    });
+
+    it('returns false after logout clears an admin session', () => {
+      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, makeToken(validPayload()));
+      const auth = TestBed.inject(AuthService);
+
+      auth.logout();
+
+      expect(auth.isAdmin()).toBe(false);
+    });
+  });
+
+  describe('hasAdminRole', () => {
+    it('matches admin case-insensitively across mixed roles', () => {
+      expect(hasAdminRole(['admin'])).toBe(true);
+      expect(hasAdminRole(['ADMIN'])).toBe(true);
+      expect(hasAdminRole(['driver', 'Admin'])).toBe(true);
+      expect(hasAdminRole([' admin '])).toBe(true);
+    });
+
+    it('rejects non-admin, empty, and malformed role lists', () => {
+      expect(hasAdminRole(['driver', 'customer'])).toBe(false);
+      expect(hasAdminRole([])).toBe(false);
+      expect(hasAdminRole(null)).toBe(false);
+      expect(hasAdminRole(undefined)).toBe(false);
+      expect(hasAdminRole('admin' as unknown as string[])).toBe(false);
+      expect(hasAdminRole([7] as unknown as string[])).toBe(false);
+    });
   });
 
   it('deduplicates session-expired handling and resets after a successful login', () => {

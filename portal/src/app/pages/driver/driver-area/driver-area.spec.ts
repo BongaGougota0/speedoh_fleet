@@ -1,0 +1,497 @@
+import { Component } from '@angular/core';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, RouterOutlet, Routes, provideRouter } from '@angular/router';
+import { vi } from 'vitest';
+import Swal from 'sweetalert2';
+import { environment } from '../../../../environments/environment';
+import { AUTH_TOKEN_STORAGE_KEY } from '../../../core/auth/auth.models';
+import { AuthService } from '../../../core/auth/auth.service';
+import { authInterceptor } from '../../../core/auth/auth.interceptor';
+import {
+  BROADCAST_INTERVAL_MS,
+  DriverArea,
+  LOCATION_REQUIRED_TOAST,
+  LOCATION_TRANSIENT_TOAST,
+  PERMISSION_DENIED,
+  POSITION_OPTIONS,
+  RETRY_DELAY_MS,
+} from './driver-area';
+
+vi.mock('sweetalert2', () => {
+  const store = globalThis as typeof globalThis & {
+    __speedohSwalFireMock?: ReturnType<typeof vi.fn>;
+  };
+  const fire = (store.__speedohSwalFireMock ??= vi.fn().mockResolvedValue({
+    isConfirmed: true,
+  }));
+  return { default: { fire } };
+});
+
+const LOCATION_URL = `${environment.apiBaseUrl}/api/driver/location`;
+
+@Component({
+  selector: 'app-test-driver-child',
+  template: '<p>child</p>',
+})
+class TestDriverChild {}
+
+@Component({
+  selector: 'app-test-driver-host',
+  imports: [RouterOutlet],
+  template: '<router-outlet></router-outlet>',
+})
+class TestDriverHost {}
+
+function base64UrlEncode(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  bytes.forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function makeToken(): string {
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const payload = base64UrlEncode(
+    JSON.stringify({
+      sub: '7',
+      email: 'lerato@speedoh.co.za',
+      name: 'Lerato Mokoena',
+      roles: ['driver'],
+      exp: nowSeconds + 3600,
+    }),
+  );
+  return `${header}.${payload}.signature`;
+}
+
+function position(latitude: number, longitude: number): GeolocationPosition {
+  return {
+    coords: {
+      latitude,
+      longitude,
+      accuracy: 5,
+      altitude: null,
+      altitudeAccuracy: null,
+      heading: null,
+      speed: null,
+    },
+    timestamp: 1,
+  } as GeolocationPosition;
+}
+
+function geoError(code: number): GeolocationPositionError {
+  return {
+    code,
+    message: 'Location error',
+    PERMISSION_DENIED: 1,
+    POSITION_UNAVAILABLE: 2,
+    TIMEOUT: 3,
+  } as GeolocationPositionError;
+}
+
+describe('DriverArea', () => {
+  let fixture: ComponentFixture<DriverArea> | undefined;
+  let root: HTMLElement;
+  let httpMock: HttpTestingController;
+  let navigate: ReturnType<typeof vi.spyOn>;
+  let fire: ReturnType<typeof vi.fn>;
+  let getCurrentPosition: ReturnType<typeof vi.fn>;
+  let watchPosition: ReturnType<typeof vi.fn>;
+  let clearWatch: ReturnType<typeof vi.fn>;
+  let watchSuccess: PositionCallback | undefined;
+  let watchError: PositionErrorCallback | undefined;
+  let originalGeolocation: PropertyDescriptor | undefined;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+    originalGeolocation = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
+    watchSuccess = undefined;
+    watchError = undefined;
+    getCurrentPosition = vi.fn();
+    watchPosition = vi.fn((success: PositionCallback, error?: PositionErrorCallback | null) => {
+      watchSuccess = success;
+      watchError = error ?? undefined;
+      return 77;
+    });
+    clearWatch = vi.fn();
+    Object.defineProperty(navigator, 'geolocation', {
+      value: { getCurrentPosition, watchPosition, clearWatch },
+      configurable: true,
+      writable: true,
+    });
+    fire = vi.mocked(Swal.fire) as unknown as ReturnType<typeof vi.fn>;
+  });
+
+  afterEach(() => {
+    try {
+      fixture?.destroy();
+    } catch {
+      // Fixture may already be destroyed by the test.
+    }
+    if (vi.isFakeTimers()) {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+    localStorage.clear();
+    sessionStorage.clear();
+    if (originalGeolocation) {
+      Object.defineProperty(navigator, 'geolocation', originalGeolocation);
+    } else {
+      delete (navigator as unknown as { geolocation?: unknown }).geolocation;
+    }
+    httpMock.verify({ ignoreCancelled: true });
+  });
+
+  const seedToken = (): string => {
+    const token = makeToken();
+    localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    return token;
+  };
+
+  const succeedWith = (latitude = -33.123456789, longitude = 151.987654321): void => {
+    getCurrentPosition.mockImplementation((success: PositionCallback) =>
+      success(position(latitude, longitude)),
+    );
+  };
+
+  const failWith = (code: number): void => {
+    getCurrentPosition.mockImplementation(
+      (_success: PositionCallback, error: PositionErrorCallback) => error(geoError(code)),
+    );
+  };
+
+  const setup = async (routes: Routes = []): Promise<void> => {
+    await TestBed.configureTestingModule({
+      imports: [DriverArea],
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+      ],
+    }).compileComponents();
+    httpMock = TestBed.inject(HttpTestingController);
+    navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  };
+
+  const createArea = async (): Promise<void> => {
+    await setup();
+    fixture = TestBed.createComponent(DriverArea);
+    fixture.detectChanges();
+    root = fixture.nativeElement as HTMLElement;
+  };
+
+  const initialPut = () =>
+    httpMock.expectOne((request) => request.method === 'PUT' && request.url === LOCATION_URL);
+
+  const driverRequests = (request: { url: string }) =>
+    request.url.startsWith(`${environment.apiBaseUrl}/api/driver`);
+
+  it('hides the shell and outlet and shows the locating gate until a position arrives', async () => {
+    const token = seedToken();
+    getCurrentPosition.mockImplementation((success: PositionCallback) => {
+      void success;
+    });
+    await createArea();
+
+    expect(root.querySelector('.location-gate')?.textContent).toContain('Finding your location…');
+    expect(root.querySelector('app-portal-shell')).toBeNull();
+    expect(root.querySelector('router-outlet')).toBeNull();
+    httpMock.expectNone(driverRequests);
+
+    const pendingSuccess = getCurrentPosition.mock.calls[0][0] as PositionCallback;
+    pendingSuccess(position(-33, 151));
+    fixture?.detectChanges();
+
+    expect(root.querySelector('app-portal-shell')).not.toBeNull();
+    const put = initialPut();
+    expect(put.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    put.flush({});
+  });
+
+  it('logs out and hides tasks without calling offline DELETE when geolocation is unsupported', async () => {
+    seedToken();
+    Object.defineProperty(navigator, 'geolocation', {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+
+    await createArea();
+
+    expect(root.querySelector('.location-gate')?.textContent).toContain('Location access required');
+    expect(root.querySelector('app-portal-shell')).toBeNull();
+    expect(root.querySelector('router-outlet')).toBeNull();
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+    expect(TestBed.inject(AuthService).token()).toBeNull();
+    expect(localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBeNull();
+    expect(fire).toHaveBeenCalledTimes(1);
+    expect(fire).toHaveBeenCalledWith(
+      expect.objectContaining({ icon: 'error', titleText: LOCATION_REQUIRED_TOAST }),
+    );
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(['/login']);
+    expect(clearWatch).not.toHaveBeenCalled();
+    httpMock.expectNone(driverRequests);
+  });
+
+  it('logs out and hides tasks without calling offline DELETE on initial permission denial', async () => {
+    seedToken();
+    failWith(PERMISSION_DENIED);
+
+    await createArea();
+
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(getCurrentPosition).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.any(Function),
+      POSITION_OPTIONS,
+    );
+    expect(watchPosition).not.toHaveBeenCalled();
+    expect(root.querySelector('app-portal-shell')).toBeNull();
+    expect(root.querySelector('router-outlet')).toBeNull();
+    expect(TestBed.inject(AuthService).token()).toBeNull();
+    expect(localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBeNull();
+    expect(fire).toHaveBeenCalledTimes(1);
+    expect(fire).toHaveBeenCalledWith(
+      expect.objectContaining({ icon: 'error', titleText: LOCATION_REQUIRED_TOAST }),
+    );
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(['/login']);
+    httpMock.expectNone(driverRequests);
+  });
+
+  it.each([
+    ['POSITION_UNAVAILABLE', 2],
+    ['TIMEOUT', 3],
+  ])(
+    'keeps the session, hides tasks, shows a retry gate and retries after 10s on %s',
+    async (_label, code) => {
+      vi.useFakeTimers();
+      seedToken();
+      failWith(code);
+      await createArea();
+
+      expect(root.querySelector('.location-gate')?.textContent).toContain(
+        'Unable to get your location',
+      );
+      const retryButton = root.querySelector<HTMLButtonElement>('.location-card button');
+      expect(retryButton?.textContent?.trim()).toBe('Retry location');
+      expect(root.querySelector('app-portal-shell')).toBeNull();
+      expect(TestBed.inject(AuthService).token()).not.toBeNull();
+      expect(localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).not.toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
+      expect(fire).toHaveBeenCalledWith(
+        expect.objectContaining({ icon: 'error', titleText: LOCATION_TRANSIENT_TOAST }),
+      );
+      expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+      httpMock.expectNone(driverRequests);
+
+      vi.advanceTimersByTime(RETRY_DELAY_MS - 1);
+      expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1);
+      expect(getCurrentPosition).toHaveBeenCalledTimes(2);
+      fixture?.detectChanges();
+
+      const manualRetry = root.querySelector<HTMLButtonElement>('.location-card button');
+      expect(manualRetry?.textContent?.trim()).toBe('Retry location');
+      manualRetry?.click();
+      fixture?.detectChanges();
+      expect(getCurrentPosition).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it('immediately broadcasts rounded coordinates with auth and then broadcasts latest every 30s', async () => {
+    vi.useFakeTimers();
+    const token = seedToken();
+    succeedWith();
+    await createArea();
+
+    expect(root.querySelector('app-portal-shell')).not.toBeNull();
+    expect(root.querySelector('router-outlet')).not.toBeNull();
+    expect(watchPosition).toHaveBeenCalledTimes(1);
+    expect(watchPosition).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.any(Function),
+      POSITION_OPTIONS,
+    );
+
+    const immediate = initialPut();
+    expect(immediate.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    expect(immediate.request.body).toEqual({
+      latitude: -33.1234568,
+      longitude: 151.9876543,
+    });
+    immediate.flush({});
+
+    watchSuccess?.(position(-33.876543211, 151.123456789));
+    fixture?.detectChanges();
+    httpMock.expectNone((request) => request.method === 'PUT');
+    vi.advanceTimersByTime(BROADCAST_INTERVAL_MS - 1);
+    httpMock.expectNone((request) => request.method === 'PUT');
+
+    vi.advanceTimersByTime(1);
+    const broadcast = initialPut();
+    expect(broadcast.request.body).toEqual({
+      latitude: -33.8765432,
+      longitude: 151.1234568,
+    });
+    expect(broadcast.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    broadcast.flush({});
+
+    watchSuccess?.(position(-34.5, 151.5));
+    vi.advanceTimersByTime(BROADCAST_INTERVAL_MS);
+    const nextBroadcast = initialPut();
+    expect(nextBroadcast.request.body).toEqual({ latitude: -34.5, longitude: 151.5 });
+    nextBroadcast.flush({});
+  });
+
+  it('deletes the location, logs out and clears timers when watchPosition is denied after grant', async () => {
+    vi.useFakeTimers();
+    const token = seedToken();
+    succeedWith();
+    await createArea();
+    initialPut().flush({});
+
+    watchError?.(geoError(PERMISSION_DENIED));
+    fixture?.detectChanges();
+
+    const deleteRequest = httpMock.expectOne(
+      (request) => request.method === 'DELETE' && request.url === LOCATION_URL,
+    );
+    expect(deleteRequest.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    deleteRequest.flush(null, { status: 204, statusText: 'No Content' });
+
+    expect(clearWatch).toHaveBeenCalledWith(77);
+    expect(TestBed.inject(AuthService).token()).toBeNull();
+    expect(localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBeNull();
+    expect(fire).toHaveBeenCalledTimes(1);
+    expect(fire).toHaveBeenCalledWith(
+      expect.objectContaining({ icon: 'error', titleText: LOCATION_REQUIRED_TOAST }),
+    );
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(['/login']);
+    expect(root.querySelector('app-portal-shell')).toBeNull();
+    expect(root.querySelector('.location-gate')?.textContent).toContain('Location access required');
+
+    vi.advanceTimersByTime(BROADCAST_INTERVAL_MS);
+    httpMock.expectNone((request) => request.method === 'PUT');
+  });
+
+  it('swallows PUT failures without logging out or toasting', async () => {
+    vi.useFakeTimers();
+    seedToken();
+    succeedWith();
+    await createArea();
+
+    initialPut().flush(
+      { title: 'Internal Server Error', status: 500, detail: 'Storage error' },
+      { status: 500, statusText: 'Internal Server Error' },
+    );
+    fixture?.detectChanges();
+
+    expect(TestBed.inject(AuthService).token()).not.toBeNull();
+    expect(localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).not.toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(fire).not.toHaveBeenCalled();
+    expect(root.querySelector('app-portal-shell')).not.toBeNull();
+    expect(clearWatch).not.toHaveBeenCalled();
+  });
+
+  it('keeps broadcasting while navigating between driver child routes', async () => {
+    vi.useFakeTimers();
+    const token = seedToken();
+    succeedWith();
+    const testRoutes: Routes = [
+      {
+        path: 'driver',
+        component: DriverArea,
+        children: [
+          { path: 'deliveries', component: TestDriverChild },
+          { path: 'chat', component: TestDriverChild },
+        ],
+      },
+    ];
+    await TestBed.configureTestingModule({
+      imports: [TestDriverHost],
+      providers: [
+        provideRouter(testRoutes),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+      ],
+    }).compileComponents();
+    httpMock = TestBed.inject(HttpTestingController);
+    navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const router = TestBed.inject(Router);
+    const hostFixture = TestBed.createComponent(TestDriverHost);
+    hostFixture.detectChanges();
+
+    await router.navigateByUrl('/driver/deliveries');
+    hostFixture.detectChanges();
+    root = hostFixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('app-portal-shell')).not.toBeNull();
+    const deliveriesLink = root.querySelector<HTMLAnchorElement>(
+      '.menu a[href="/driver/deliveries"]',
+    );
+    expect(deliveriesLink?.classList.contains('active')).toBe(true);
+    const initial = initialPut();
+    expect(initial.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    initial.flush({});
+
+    watchSuccess?.(position(-33.5, 151.5));
+    await router.navigateByUrl('/driver/chat');
+    hostFixture.detectChanges();
+
+    const chatLink = root.querySelector<HTMLAnchorElement>('.menu a[href="/driver/chat"]');
+    expect(chatLink?.classList.contains('active')).toBe(true);
+    expect(
+      root.querySelector('.menu a[href="/driver/deliveries"]')?.classList.contains('active'),
+    ).toBe(false);
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(watchPosition).toHaveBeenCalledTimes(1);
+    expect(clearWatch).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(BROADCAST_INTERVAL_MS);
+    const broadcast = initialPut();
+    expect(broadcast.request.body).toEqual({ latitude: -33.5, longitude: 151.5 });
+    broadcast.flush({});
+  });
+
+  it('clears the watch and broadcast interval on destroy without deleting the location', async () => {
+    vi.useFakeTimers();
+    seedToken();
+    succeedWith();
+    await createArea();
+    initialPut().flush({});
+
+    fixture?.destroy();
+    fixture = undefined;
+
+    expect(clearWatch).toHaveBeenCalledWith(77);
+    vi.advanceTimersByTime(BROADCAST_INTERVAL_MS * 2);
+    httpMock.expectNone((request) => request.method === 'PUT');
+    httpMock.expectNone((request) => request.method === 'DELETE');
+    expect(TestBed.inject(AuthService).token()).not.toBeNull();
+  });
+
+  it('clears a pending transient retry timer on destroy', async () => {
+    vi.useFakeTimers();
+    seedToken();
+    failWith(3);
+    await createArea();
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+
+    fixture?.destroy();
+    fixture = undefined;
+    vi.advanceTimersByTime(RETRY_DELAY_MS * 2);
+
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    httpMock.expectNone(driverRequests);
+  });
+});

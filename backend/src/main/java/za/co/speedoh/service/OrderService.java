@@ -12,13 +12,16 @@ import za.co.speedoh.dto.OrderSearchRequest;
 import za.co.speedoh.dto.UpdateOrderRequest;
 import za.co.speedoh.entity.ModelHasRole;
 import za.co.speedoh.entity.Order;
+import za.co.speedoh.entity.OrderImage;
 import za.co.speedoh.entity.OrderPaymentStatus;
 import za.co.speedoh.entity.User;
 import za.co.speedoh.exceptions.InvalidOrderStateException;
 import za.co.speedoh.exceptions.ResourceNotFoundException;
 import za.co.speedoh.mapper.OrderMapper;
+import za.co.speedoh.repository.OrderImageRepository;
 import za.co.speedoh.repository.OrderRepository;
 import za.co.speedoh.repository.OrderSpecifications;
+import za.co.speedoh.repository.OrderStopRepository;
 import za.co.speedoh.repository.RoleRepository;
 import za.co.speedoh.repository.UserRepository;
 
@@ -36,13 +39,19 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final OrderStopRepository orderStopRepository;
+    private final OrderImageRepository orderImageRepository;
 
     public OrderService(OrderRepository orderRepository,
                         UserRepository userRepository,
-                        RoleRepository roleRepository) {
+                        RoleRepository roleRepository,
+                        OrderStopRepository orderStopRepository,
+                        OrderImageRepository orderImageRepository) {
         this.orderRepository = orderRepository;
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
+        this.orderStopRepository = orderStopRepository;
+        this.orderImageRepository = orderImageRepository;
     }
 
     @Transactional(readOnly = true)
@@ -83,7 +92,7 @@ public class OrderService {
     @Transactional(readOnly = true)
     public OrderDetailResponse findById(Long id) {
         return orderRepository.findDetailedById(id)
-                .map(OrderMapper::toDetailResponse)
+                .map(this::toDetailResponse)
                 .orElseThrow(() -> new ResourceNotFoundException("Order", id));
     }
 
@@ -102,7 +111,7 @@ public class OrderService {
         order.setPaymentStatus(OrderPaymentStatus.fromValue(request.status()));
         order.setNote(trimToNull(request.note()).orElse(null));
         var savedOrder = orderRepository.saveAndFlush(order);
-        return OrderMapper.toDetailResponse(savedOrder);
+        return toDetailResponse(savedOrder);
     }
 
     @Transactional
@@ -115,7 +124,16 @@ public class OrderService {
         order.setPaymentStatus(OrderPaymentStatus.CANCELLED);
         order.setReason(trimToNull(request.reason()).orElse(null));
         var savedOrder = orderRepository.saveAndFlush(order);
-        return OrderMapper.toDetailResponse(savedOrder);
+        return toDetailResponse(savedOrder);
+    }
+
+    private OrderDetailResponse toDetailResponse(Order order) {
+        var stops = orderStopRepository.findByOrderId(order.getId());
+        var images = orderImageRepository.findByOrderIdOrderByIdAsc(order.getId())
+                .stream()
+                .map(OrderImage::getUrl)
+                .toList();
+        return OrderMapper.toDetailResponse(order, stops, images);
     }
 
     private User resolveDriver(Long driverId) {

@@ -1,0 +1,24 @@
+@if (state() === 'granted') {
+  <app-portal-shell role="driver" [active]="activeSection()">
+    <router-outlet></router-outlet>
+  </app-portal-shell>
+} @else {
+  <main class="location-gate">
+    <section class="card location-card" role="status" aria-live="polite">
+      @if (state() === 'transient-error') {
+        <i class="fa-solid fa-location-dot location-icon" aria-hidden="true"></i>
+        <h1>Unable to get your location</h1>
+        <p>Check that location services are enabled, then try again.</p>
+        <button type="button" class="btn btn-primary" (click)="retry()">Retry location</button>
+      } @else if (state() === 'locating') {
+        <i class="fa-solid fa-location-crosshairs location-icon" aria-hidden="true"></i>
+        <h1>Finding your location…</h1>
+        <p>Allow location access to view your deliveries and share your position.</p>
+      } @else {
+        <i class="fa-solid fa-location-slash location-icon" aria-hidden="true"></i>
+        <h1>Location access required</h1>
+        <p>You are being logged out.</p>
+      }
+    </section>
+  </main>
+}

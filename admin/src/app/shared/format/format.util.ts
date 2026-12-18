@@ -13,6 +13,11 @@ export function formatOrderStatus(status: string | null | undefined): string {
   return STATUS_LABELS[status] ?? status;
 }
 
+export function formatDeliveryStatus(status: string | null | undefined): string {
+  if (!status) return '—';
+  return status === 'pending' ? 'Pending' : status === 'completed' ? 'Completed' : status;
+}
+
 export function formatZar(amount: number | null | undefined): string {
   if (amount === null || amount === undefined || !Number.isFinite(amount)) return '—';
   const negative = amount < 0;

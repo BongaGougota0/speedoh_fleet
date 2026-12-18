@@ -21,9 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import za.co.speedoh.entity.DeliveryStatus;
 import za.co.speedoh.entity.OrderPaymentStatus;
 import za.co.speedoh.repository.OrderRepository;
 
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.HashMap;
@@ -350,6 +352,7 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.customerEmail").value("naledi.khumalo@example.co.za"))
                 .andExpect(jsonPath("$.customerPhone").value("+27831234504"))
                 .andExpect(jsonPath("$.status").value("successful"))
+                .andExpect(jsonPath("$.deliveryStatus").value("pending"))
                 .andExpect(jsonPath("$.driverId").value(2))
                 .andExpect(jsonPath("$.driverName").value("Thabo Mokoena"))
                 .andExpect(jsonPath("$.packageTypeId").value(2))
@@ -371,6 +374,15 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.reason").value(nullValue()))
                 .andExpect(jsonPath("$.createdAt").exists())
                 .andExpect(jsonPath("$.updatedAt").exists())
+                .andExpect(jsonPath("$.completedAt").value(nullValue()))
+                .andExpect(jsonPath("$.pickupStop.name").value("Naledi Khumalo"))
+                .andExpect(jsonPath("$.pickupStop.phone").value("+27831234504"))
+                .andExpect(jsonPath("$.pickupStop.address").value("27 Bree Street, Johannesburg, Gauteng, 2001"))
+                .andExpect(jsonPath("$.pickupStop.note").value("Pickup from sender"))
+                .andExpect(jsonPath("$.deliveryStop.name").value("James Naidoo"))
+                .andExpect(jsonPath("$.deliveryStop.phone").value("+27831234505"))
+                .andExpect(jsonPath("$.deliveryStop.address").value("45 Florida Road, Durban, KwaZulu-Natal, 4001"))
+                .andExpect(jsonPath("$.deliveryStop.note").value("Call on arrival"))
                 .andExpect(jsonPath("$.images").isArray())
                 .andExpect(jsonPath("$.images.length()").value(0))
                 .andReturn();
@@ -387,6 +399,7 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
         orderFour.setPackageType(null);
         orderFour.setPaymentMethod(null);
         orderRepository.saveAndFlush(orderFour);
+        jdbcTemplate.update("UPDATE order_stops SET deleted_at = NOW() WHERE order_id = 4");
 
         getOrders(get("/api/orders/4"))
                 .andExpect(status().isOk())
@@ -397,6 +410,7 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.customerEmail").value("james.naidoo@example.co.za"))
                 .andExpect(jsonPath("$.customerPhone").value("+27831234505"))
                 .andExpect(jsonPath("$.status").value("failed"))
+                .andExpect(jsonPath("$.deliveryStatus").value("pending"))
                 .andExpect(jsonPath("$.driverId").value(nullValue()))
                 .andExpect(jsonPath("$.driverName").value(nullValue()))
                 .andExpect(jsonPath("$.packageTypeId").value(nullValue()))
@@ -404,6 +418,9 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.paymentMethodName").value(nullValue()))
                 .andExpect(jsonPath("$.reason").value("Customer payment failed"))
                 .andExpect(jsonPath("$.note").value(nullValue()))
+                .andExpect(jsonPath("$.completedAt").value(nullValue()))
+                .andExpect(jsonPath("$.pickupStop").value(nullValue()))
+                .andExpect(jsonPath("$.deliveryStop").value(nullValue()))
                 .andExpect(jsonPath("$.images").isArray())
                 .andExpect(jsonPath("$.images.length()").value(0));
     }
@@ -481,6 +498,13 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.payer").value(true))
                 .andExpect(jsonPath("$.note").value("Delivered to reception"))
                 .andExpect(jsonPath("$.reason").value(nullValue()))
+                .andExpect(jsonPath("$.deliveryStatus").value("pending"))
+                .andExpect(jsonPath("$.completedAt").value(nullValue()))
+                .andExpect(jsonPath("$.pickupStop.name").value("James Naidoo"))
+                .andExpect(jsonPath("$.pickupStop.address").value("45 Florida Road, Durban, KwaZulu-Natal, 4001"))
+                .andExpect(jsonPath("$.pickupStop.note").value("Pickup from sender"))
+                .andExpect(jsonPath("$.deliveryStop.name").value("Naledi Khumalo"))
+                .andExpect(jsonPath("$.deliveryStop.address").value("120 Church Street, Pretoria, Gauteng, 0002"))
                 .andExpect(jsonPath("$.images").isArray())
                 .andExpect(jsonPath("$.images.length()").value(0))
                 .andReturn();
@@ -514,6 +538,10 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.driverId").value(nullValue()))
                 .andExpect(jsonPath("$.driverName").value(nullValue()))
                 .andExpect(jsonPath("$.note").value(nullValue()))
+                .andExpect(jsonPath("$.deliveryStatus").value("pending"))
+                .andExpect(jsonPath("$.completedAt").value(nullValue()))
+                .andExpect(jsonPath("$.pickupStop.name").value("Naledi Khumalo"))
+                .andExpect(jsonPath("$.deliveryStop.name").value("James Naidoo"))
                 .andExpect(jsonPath("$.packageTypeName").value("Parcel"))
                 .andExpect(jsonPath("$.total").value(295.00));
 
@@ -641,10 +669,14 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.id").value(2))
                 .andExpect(jsonPath("$.code").value("SH0002"))
                 .andExpect(jsonPath("$.status").value("cancelled"))
+                .andExpect(jsonPath("$.deliveryStatus").value("pending"))
                 .andExpect(jsonPath("$.reason").value("Customer requested"))
                 .andExpect(jsonPath("$.driverId").value(3))
                 .andExpect(jsonPath("$.driverName").value("Pieter van der Merwe"))
                 .andExpect(jsonPath("$.note").value(nullValue()))
+                .andExpect(jsonPath("$.completedAt").value(nullValue()))
+                .andExpect(jsonPath("$.pickupStop.name").value("James Naidoo"))
+                .andExpect(jsonPath("$.deliveryStop.name").value("Naledi Khumalo"))
                 .andExpect(jsonPath("$.images").isArray())
                 .andExpect(jsonPath("$.images.length()").value(0))
                 .andReturn();
@@ -767,6 +799,79 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.title").value("Unauthorized"))
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.detail").value("Authentication required"));
+    }
+
+    @Test
+    void getOrderIncludesUploadedImagesOrderedById() throws Exception {
+        jdbcTemplate.update(
+                "INSERT INTO order_images (order_id, file_name, url, content_type, size_bytes, created_at, updated_at) "
+                        + "VALUES (1, 'first.jpg', 'http://localhost:9000/uploads/orders/1/first.jpg', "
+                        + "'image/jpeg', 100, NOW(), NOW())"
+        );
+        jdbcTemplate.update(
+                "INSERT INTO order_images (order_id, file_name, url, content_type, size_bytes, created_at, updated_at) "
+                        + "VALUES (1, 'second.png', 'http://localhost:9000/uploads/orders/1/second.png', "
+                        + "'image/png', 200, NOW(), NOW())"
+        );
+
+        getOrders(get("/api/orders/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.images").isArray())
+                .andExpect(jsonPath("$.images.length()").value(2))
+                .andExpect(jsonPath("$.images[0]").value("http://localhost:9000/uploads/orders/1/first.jpg"))
+                .andExpect(jsonPath("$.images[1]").value("http://localhost:9000/uploads/orders/1/second.png"));
+    }
+
+    @Test
+    void updateOrderDoesNotChangeDeliveryStatusAndKeepsCompletedAt() throws Exception {
+        var completedAt = LocalDateTime.of(2026, 2, 9, 12, 0, 0);
+        var orderTwo = orderRepository.findById(2L).orElseThrow();
+        orderTwo.setDeliveryStatus(DeliveryStatus.COMPLETED);
+        orderTwo.setCompletedAt(completedAt);
+        orderRepository.saveAndFlush(orderTwo);
+
+        var payload = updateOrderPayload(4L, "successful", "Completed delivery");
+        var result = getOrders(put("/api/orders/2")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(payload)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(2))
+                .andExpect(jsonPath("$.status").value("successful"))
+                .andExpect(jsonPath("$.deliveryStatus").value("completed"))
+                .andExpect(jsonPath("$.completedAt").exists())
+                .andExpect(jsonPath("$.pickupStop.name").value("James Naidoo"))
+                .andExpect(jsonPath("$.deliveryStop.name").value("Naledi Khumalo"))
+                .andReturn();
+        var responseBody = objectMapper.readTree(result.getResponse().getContentAsString());
+        assertThat(LocalDateTime.parse(responseBody.get("completedAt").asText())).isEqualTo(completedAt);
+
+        var stored = jdbcTemplate.queryForMap(
+                "SELECT delivery_status, completed_at, payment_status FROM orders WHERE id = 2"
+        );
+        assertThat(stored.get("delivery_status")).isEqualTo("completed");
+        assertThat(((Timestamp) stored.get("completed_at")).toLocalDateTime()).isEqualTo(completedAt);
+        assertThat(stored.get("payment_status")).isEqualTo("successful");
+    }
+
+    @Test
+    void cancelOrderReturnsUploadedImagesAndStops() throws Exception {
+        jdbcTemplate.update(
+                "INSERT INTO order_images (order_id, file_name, url, content_type, size_bytes, created_at, updated_at) "
+                        + "VALUES (2, 'proof.webp', 'http://localhost:9000/uploads/orders/2/proof.webp', "
+                        + "'image/webp', 321, NOW(), NOW())"
+        );
+
+        getOrders(post("/api/orders/2/cancel")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Customer requested\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveryStatus").value("pending"))
+                .andExpect(jsonPath("$.completedAt").value(nullValue()))
+                .andExpect(jsonPath("$.pickupStop.name").value("James Naidoo"))
+                .andExpect(jsonPath("$.deliveryStop.name").value("Naledi Khumalo"))
+                .andExpect(jsonPath("$.images").isArray())
+                .andExpect(jsonPath("$.images.length()").value(1))
+                .andExpect(jsonPath("$.images[0]").value("http://localhost:9000/uploads/orders/2/proof.webp"));
     }
 
     private ResultActions getOrders(MockHttpServletRequestBuilder request) throws Exception {

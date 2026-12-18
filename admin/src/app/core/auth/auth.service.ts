@@ -8,6 +8,7 @@ import {
   JwtPayload,
   LoginRequest,
   LoginResponse,
+  hasAdminRole,
 } from './auth.models';
 import { decodeJwtPayload, isJwtExpired } from './jwt.util';
 
@@ -32,15 +33,13 @@ export class AuthService {
 
   login(email: string, password: string, remember: boolean): Observable<LoginResponse> {
     const body: LoginRequest = { email, password };
-    return this.http
-      .post<LoginResponse>(`${environment.apiBaseUrl}/api/auth/login`, body)
-      .pipe(
-        tap((response) => {
-          const user = response.user ?? this.userFromToken(response.token);
-          this.persistSession(response.token, remember, user);
-          this.sessionExpiredHandled = false;
-        }),
-      );
+    return this.http.post<LoginResponse>(`${environment.apiBaseUrl}/api/auth/login`, body).pipe(
+      tap((response) => {
+        const user = response.user ?? this.userFromToken(response.token);
+        this.persistSession(response.token, remember, user);
+        this.sessionExpiredHandled = false;
+      }),
+    );
   }
 
   logout(): void {
@@ -57,6 +56,12 @@ export class AuthService {
       return false;
     }
     return true;
+  }
+
+  isAdmin(): boolean {
+    const token = this.tokenState();
+    const payload = token ? decodeJwtPayload(token) : null;
+    return payload !== null && !isJwtExpired(payload) && hasAdminRole(payload.roles);
   }
 
   /** Returns true only for the first caller of the current session-expiry flow. */

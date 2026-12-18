@@ -35,10 +35,12 @@ import {
   EditableOrderStatus,
   OrderDetailResponse,
   OrderResponse,
+  StopDetailResponse,
   UpdateOrderRequest,
 } from '../../core/orders/orders.models';
 import {
   formatDateTime,
+  formatDeliveryStatus,
   formatOrderStatus,
   formatSchedule,
   formatZar,
@@ -56,9 +58,17 @@ interface OrderRow {
   createdLabel: string;
 }
 
+interface StopView {
+  contact: string;
+  phone: string;
+  address: string;
+  note: string;
+}
+
 interface DetailView {
   code: string;
   status: string;
+  deliveryStatus: string;
   customerName: string;
   customerEmail: string;
   customerPhone: string;
@@ -81,6 +91,9 @@ interface DetailView {
   reason: string;
   createdAt: string;
   updatedAt: string;
+  completedAt: string;
+  pickupStop: StopView;
+  deliveryStop: StopView;
 }
 
 interface DetailField {
@@ -111,6 +124,15 @@ function formatRawNumber(value: number | null): string {
 
 function orDash(value: string | null): string {
   return value || '—';
+}
+
+function stopView(stop: StopDetailResponse | null): StopView {
+  return {
+    contact: orDash(stop?.name ?? null),
+    phone: orDash(stop?.phone ?? null),
+    address: orDash(stop?.address ?? null),
+    note: orDash(stop?.note ?? null),
+  };
 }
 
 @Component({
@@ -204,6 +226,7 @@ export class Orders implements OnInit {
     return {
       code: order.code,
       status: formatOrderStatus(order.status),
+      deliveryStatus: formatDeliveryStatus(order.deliveryStatus),
       customerName: orDash(order.customerName),
       customerEmail: orDash(order.customerEmail),
       customerPhone: orDash(order.customerPhone),
@@ -226,6 +249,9 @@ export class Orders implements OnInit {
       reason: orDash(order.reason),
       createdAt: formatDateTime(order.createdAt),
       updatedAt: formatDateTime(order.updatedAt),
+      completedAt: formatDateTime(order.completedAt),
+      pickupStop: stopView(order.pickupStop),
+      deliveryStop: stopView(order.deliveryStop),
     };
   });
 
@@ -235,6 +261,7 @@ export class Orders implements OnInit {
     return [
       { key: 'code', label: 'Code', value: view.code, wide: false },
       { key: 'status', label: 'Status', value: view.status, wide: false },
+      { key: 'deliveryStatus', label: 'Delivery status', value: view.deliveryStatus, wide: false },
       { key: 'customerName', label: 'Customer name', value: view.customerName, wide: false },
       { key: 'customerEmail', label: 'Email', value: view.customerEmail, wide: false },
       { key: 'customerPhone', label: 'Phone', value: view.customerPhone, wide: false },
@@ -255,8 +282,57 @@ export class Orders implements OnInit {
       { key: 'payer', label: 'Payer', value: view.payer, wide: false },
       { key: 'note', label: 'Note', value: view.note, wide: true },
       { key: 'reason', label: 'Reason', value: view.reason, wide: true },
+      {
+        key: 'pickupStopContact',
+        label: 'Pickup stop contact',
+        value: view.pickupStop.contact,
+        wide: false,
+      },
+      {
+        key: 'pickupStopPhone',
+        label: 'Pickup stop phone',
+        value: view.pickupStop.phone,
+        wide: false,
+      },
+      {
+        key: 'pickupStopAddress',
+        label: 'Pickup stop address',
+        value: view.pickupStop.address,
+        wide: true,
+      },
+      {
+        key: 'pickupStopNote',
+        label: 'Pickup stop note',
+        value: view.pickupStop.note,
+        wide: true,
+      },
+      {
+        key: 'deliveryStopContact',
+        label: 'Delivery stop contact',
+        value: view.deliveryStop.contact,
+        wide: false,
+      },
+      {
+        key: 'deliveryStopPhone',
+        label: 'Delivery stop phone',
+        value: view.deliveryStop.phone,
+        wide: false,
+      },
+      {
+        key: 'deliveryStopAddress',
+        label: 'Delivery stop address',
+        value: view.deliveryStop.address,
+        wide: true,
+      },
+      {
+        key: 'deliveryStopNote',
+        label: 'Delivery stop note',
+        value: view.deliveryStop.note,
+        wide: true,
+      },
       { key: 'createdAt', label: 'Created at', value: view.createdAt, wide: false },
       { key: 'updatedAt', label: 'Updated at', value: view.updatedAt, wide: false },
+      { key: 'completedAt', label: 'Completed at', value: view.completedAt, wide: false },
     ];
   });
 

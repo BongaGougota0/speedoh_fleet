@@ -30,7 +30,7 @@ function base64UrlEncode(value: string): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function makeToken(): string {
+function makeToken(roles: string[] = ['admin']): string {
   const nowSeconds = Math.floor(Date.now() / 1000);
   const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const payload = base64UrlEncode(
@@ -38,7 +38,7 @@ function makeToken(): string {
       sub: '1',
       email: 'admin@speedoh.co.za',
       name: 'Nandi Mokoena',
-      roles: ['admin'],
+      roles,
       exp: nowSeconds + 3600,
     }),
   );
@@ -47,9 +47,12 @@ function makeToken(): string {
 
 const LOGIN_URL = `${environment.apiBaseUrl}/api/auth/login`;
 
-function loginResponse(overrides: Partial<LoginResponse> = {}): LoginResponse {
+function loginResponse(
+  overrides: Partial<LoginResponse> = {},
+  roles: string[] = ['admin'],
+): LoginResponse {
   return {
-    token: makeToken(),
+    token: makeToken(roles),
     tokenType: 'Bearer',
     expiresIn: 86400,
     expiresAt: new Date(Date.now() + 86400_000).toISOString(),
@@ -57,7 +60,7 @@ function loginResponse(overrides: Partial<LoginResponse> = {}): LoginResponse {
       id: 1,
       name: 'Nandi Mokoena',
       email: 'admin@speedoh.co.za',
-      roles: ['admin'],
+      roles,
     },
     ...overrides,
   };
@@ -327,13 +330,91 @@ describe('Login', () => {
     expect(submitButton().textContent?.trim()).toBe('Log in');
   });
 
-  it('redirects to /orders on creation when a valid token is already stored', () => {
+  it.each([
+    ['driver', ['driver']],
+    ['customer', ['customer']],
+    ['empty roles', []],
+  ])(
+    'rejects a successful %s login with Admin access required and clears the session',
+    (_label, roles) => {
+      create();
+      fillValid();
+      const auth = TestBed.inject(AuthService);
+
+      submit();
+      httpMock.expectOne(LOGIN_URL).flush(loginResponse({}, roles));
+      fixture.detectChanges();
+
+      expect(fire).toHaveBeenCalledTimes(1);
+      expect(fire).toHaveBeenCalledWith(
+        expect.objectContaining({
+          toast: true,
+          icon: 'error',
+          titleText: 'Admin access required.',
+        }),
+      );
+      expect(fire).not.toHaveBeenCalledWith(expect.objectContaining({ icon: 'success' }));
+      expect(navigate).not.toHaveBeenCalled();
+      expect(localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBeNull();
+      expect(sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBeNull();
+      expect(auth.token()).toBeNull();
+      expect(auth.user()).toBeNull();
+      expect(auth.isAuthenticated()).toBe(false);
+      expect(submitButton().disabled).toBe(false);
+      expect(submitButton().textContent?.trim()).toBe('Log in');
+    },
+  );
+
+  it.each([
+    ['uppercase admin', ['ADMIN']],
+    ['mixed case admin', ['Admin']],
+    ['mixed roles', ['driver', 'admin']],
+  ])('accepts an %s login and navigates to /orders', (_label, roles) => {
+    create();
+    fillValid();
+
+    submit();
+    const response = loginResponse({}, roles);
+    httpMock.expectOne(LOGIN_URL).flush(response);
+    fixture.detectChanges();
+
+    expect(fire).toHaveBeenCalledTimes(1);
+    expect(fire).toHaveBeenCalledWith(
+      expect.objectContaining({
+        toast: true,
+        icon: 'success',
+        titleText: 'Welcome back, Nandi Mokoena!',
+      }),
+    );
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(['/orders']);
+    expect(sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBe(response.token);
+  });
+
+  it('redirects to /orders on creation when a valid admin token is already stored', () => {
     localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, makeToken());
 
     create();
 
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith(['/orders']);
+    httpMock.expectNone(LOGIN_URL);
+  });
+
+  it.each([
+    ['localStorage', localStorage],
+    ['sessionStorage', sessionStorage],
+  ])('clears a stored non-admin %s session on creation without navigating', (_label, storage) => {
+    storage.setItem(AUTH_TOKEN_STORAGE_KEY, makeToken(['driver']));
+
+    create();
+
+    const auth = TestBed.inject(AuthService);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(storage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBeNull();
+    expect(auth.token()).toBeNull();
+    expect(auth.user()).toBeNull();
+    expect(fire).not.toHaveBeenCalled();
     httpMock.expectNone(LOGIN_URL);
   });
 });

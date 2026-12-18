@@ -34,10 +34,10 @@ public class DeliveryAddress extends AuditableEntity {
     @Column(name = "address", nullable = false, length = 191)
     private String address;
 
-    @Column(name = "latitude", nullable = false, length = 191)
+    @Column(name = "latitude", length = 191)
     private String latitude;
 
-    @Column(name = "longitude", nullable = false, length = 191)
+    @Column(name = "longitude", length = 191)
     private String longitude;
 
     @Column(name = "city", length = 191)

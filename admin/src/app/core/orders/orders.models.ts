@@ -12,6 +12,15 @@ export type OrderStatus = 'pending' | 'request' | 'review' | 'failed' | 'success
 
 export type EditableOrderStatus = Exclude<OrderStatus, 'cancelled'>;
 
+export type DeliveryStatus = 'pending' | 'completed';
+
+export interface StopDetailResponse {
+  name: string | null;
+  phone: string | null;
+  address: string | null;
+  note: string | null;
+}
+
 export interface OrderDetailResponse {
   id: number;
   code: string;
@@ -19,6 +28,7 @@ export interface OrderDetailResponse {
   customerEmail: string | null;
   customerPhone: string | null;
   status: OrderStatus;
+  deliveryStatus: DeliveryStatus;
   driverId: number | null;
   driverName: string | null;
   packageTypeId: number | null;
@@ -42,6 +52,9 @@ export interface OrderDetailResponse {
   reason: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+  completedAt: string | null;
+  pickupStop: StopDetailResponse | null;
+  deliveryStop: StopDetailResponse | null;
   images: string[];
 }
 

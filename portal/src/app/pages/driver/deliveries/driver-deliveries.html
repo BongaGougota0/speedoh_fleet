@@ -1,0 +1,118 @@
+<div class="toolbar">
+  <h2>Deliveries</h2>
+</div>
+
+@if (loading()) {
+  <div class="deliveries-loading" role="status" aria-live="polite" aria-busy="true">
+    <span class="sr-only">Loading deliveries…</span>
+    @for (item of skeletonCards; track item) {
+      <div class="card delivery-card">
+        <div class="skeleton-row">
+          <app-skeleton width="90px" height="20px"></app-skeleton>
+          <app-skeleton width="96px" height="24px" radius="99px"></app-skeleton>
+        </div>
+        <app-skeleton width="220px" height="14px"></app-skeleton>
+        <div class="skeleton-grid">
+          <app-skeleton width="100%" height="80px" radius="var(--radius)"></app-skeleton>
+          <app-skeleton width="100%" height="80px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <app-skeleton width="100%" height="120px" radius="var(--radius)"></app-skeleton>
+      </div>
+    }
+  </div>
+} @else if (error()) {
+  <div class="card state-card error-state" role="alert">
+    <p>Could not load deliveries.</p>
+    <button type="button" class="btn btn-outline btn-sm" (click)="loadOrders()">Retry</button>
+  </div>
+} @else if (cards().length === 0) {
+  <div class="card empty">
+    <i class="fa-solid fa-box-open" aria-hidden="true"></i>
+    <p>No assigned deliveries.</p>
+  </div>
+} @else {
+  <div class="delivery-list">
+    @for (card of cards(); track card.id) {
+      <article class="card delivery-card">
+        <header class="delivery-header">
+          <div>
+            <h3>{{ card.code }}</h3>
+            <p class="customer">{{ card.customerName }} · {{ card.customerPhone }}</p>
+          </div>
+          <div class="badges">
+            <span [class]="card.deliveryBadgeClass">{{ card.deliveryStatus }}</span>
+            <span class="badge payment-badge">{{ card.paymentStatus }}</span>
+          </div>
+        </header>
+
+        <dl class="summary-grid">
+          <div class="summary-item">
+            <dt>Package</dt>
+            <dd>{{ card.packageType }}</dd>
+          </div>
+          <div class="summary-item">
+            <dt>Weight</dt>
+            <dd>{{ card.weight }}</dd>
+          </div>
+          <div class="summary-item">
+            <dt>Total</dt>
+            <dd>{{ card.total }}</dd>
+          </div>
+          <div class="summary-item">
+            <dt>Pickup</dt>
+            <dd>{{ card.pickup }}</dd>
+          </div>
+          <div class="summary-item">
+            <dt>Delivery</dt>
+            <dd>{{ card.delivery }}</dd>
+          </div>
+          @if (card.isCompleted) {
+            <div class="summary-item">
+              <dt>Completed at</dt>
+              <dd>{{ card.completedAt }}</dd>
+            </div>
+          }
+          <div class="summary-item wide">
+            <dt>Note</dt>
+            <dd>{{ card.note }}</dd>
+          </div>
+        </dl>
+
+        <div class="stop-grid">
+          <section class="stop-card" aria-label="Pickup stop">
+            <h4>Pickup stop</h4>
+            <p class="stop-contact">{{ card.pickupStop.contact }}</p>
+            <p>{{ card.pickupStop.phone }}</p>
+            <p>{{ card.pickupStop.address }}</p>
+            <p class="stop-note">{{ card.pickupStop.note }}</p>
+          </section>
+          <section class="stop-card" aria-label="Delivery stop">
+            <h4>Delivery stop</h4>
+            <p class="stop-contact">{{ card.deliveryStop.contact }}</p>
+            <p>{{ card.deliveryStop.phone }}</p>
+            <p>{{ card.deliveryStop.address }}</p>
+            <p class="stop-note">{{ card.deliveryStop.note }}</p>
+          </section>
+        </div>
+
+        <app-image-slider
+          [images]="card.images"
+          [label]="'Images for ' + card.code"
+        ></app-image-slider>
+
+        @if (!card.isCompleted) {
+          <footer class="delivery-footer">
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="completingId() !== null"
+              (click)="markComplete(card.id)"
+            >
+              {{ completingId() === card.id ? 'Completing…' : 'Mark complete' }}
+            </button>
+          </footer>
+        }
+      </article>
+    }
+  </div>
+}

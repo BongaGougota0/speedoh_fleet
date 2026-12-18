@@ -1,4 +1,10 @@
 export const AUTH_TOKEN_STORAGE_KEY = 'speedoh.auth.token';
+export const ADMIN_ROLE = 'admin';
+
+export function hasAdminRole(roles: readonly string[] | null | undefined): boolean {
+  if (!Array.isArray(roles)) return false;
+  return roles.some((role) => typeof role === 'string' && role.trim().toLowerCase() === ADMIN_ROLE);
+}
 
 export interface AuthenticatedUser {
   id: number;

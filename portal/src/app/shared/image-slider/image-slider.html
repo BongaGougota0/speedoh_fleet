@@ -1,0 +1,23 @@
+<div class="slider" role="group" [attr.aria-label]="label()">
+  <div class="slider-frame">
+    <img [src]="current()" [alt]="altText()" />
+    <button type="button" class="slider-nav prev" aria-label="Previous image" (click)="prev()">
+      <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="slider-nav next" aria-label="Next image" (click)="next()">
+      <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+    </button>
+  </div>
+  <div class="slider-dots" role="group" aria-label="Image slides">
+    @for (dot of dots(); track dot.index) {
+      <button
+        type="button"
+        class="slider-dot"
+        [class.active]="dot.index === safeIndex()"
+        [attr.aria-label]="dot.label"
+        [attr.aria-current]="dot.index === safeIndex() ? 'true' : null"
+        (click)="goTo(dot.index)"
+      ></button>
+    }
+  </div>
+</div>

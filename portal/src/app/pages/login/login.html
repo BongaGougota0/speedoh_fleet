@@ -1,0 +1,75 @@
+<main class="auth">
+  <form class="card auth-card" [formGroup]="form" (submit)="onSubmit($event)" novalidate>
+    @if (submitting()) {
+      <div class="login-skeleton" role="status" aria-live="polite" aria-busy="true">
+        <span class="sr-only">Logging in…</span>
+        <div class="skeleton-heading">
+          <app-skeleton width="180px" height="30px"></app-skeleton>
+          <app-skeleton width="260px" height="15px"></app-skeleton>
+        </div>
+        <div class="skeleton-field">
+          <app-skeleton width="60px" height="14px"></app-skeleton>
+          <app-skeleton width="100%" height="42px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <div class="skeleton-field">
+          <app-skeleton width="80px" height="14px"></app-skeleton>
+          <app-skeleton width="100%" height="42px" radius="var(--radius)"></app-skeleton>
+        </div>
+        <div class="skeleton-auth-row">
+          <span class="skeleton-auth-left">
+            <app-skeleton width="16px" height="16px" radius="4px"></app-skeleton>
+            <app-skeleton width="120px" height="14px"></app-skeleton>
+          </span>
+        </div>
+        <app-skeleton width="100%" height="46px" radius="var(--radius)"></app-skeleton>
+      </div>
+    } @else {
+      <div class="login-heading">
+        <span class="brand login-brand">
+          <i class="fa-solid fa-truck-fast" aria-hidden="true"></i>
+          Speedoh Portal
+        </span>
+        <h1 class="auth-title">Log in</h1>
+        <p class="lead auth-lead">Sign in to the Speedoh client and driver portal.</p>
+      </div>
+      <label class="field">
+        Email
+        <input
+          class="control"
+          type="email"
+          autocomplete="username"
+          required
+          formControlName="email"
+        >
+        @if (form.controls.email.touched && form.controls.email.invalid) {
+          <span class="field-error">
+            @if (form.controls.email.hasError('required')) {
+              Email is required.
+            } @else if (form.controls.email.hasError('email')) {
+              Enter a valid email address.
+            }
+          </span>
+        }
+      </label>
+      <label class="field">
+        Password
+        <input
+          class="control"
+          type="password"
+          autocomplete="current-password"
+          required
+          formControlName="password"
+        >
+        @if (form.controls.password.touched && form.controls.password.invalid) {
+          <span class="field-error">Password is required.</span>
+        }
+      </label>
+      <div class="auth-row">
+        <label><input type="checkbox" formControlName="remember"> Remember me</label>
+      </div>
+      <button class="btn btn-primary" type="submit" [disabled]="submitting()">
+        {{ submitting() ? 'Logging in…' : 'Log in' }}
+      </button>
+    }
+  </form>
+</main>

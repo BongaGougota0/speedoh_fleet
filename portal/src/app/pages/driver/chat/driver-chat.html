@@ -1,0 +1,67 @@
+<div class="toolbar">
+  <h2>Chat</h2>
+</div>
+
+<div class="card chat-shell">
+  <aside class="conversation-panel" aria-label="Conversations">
+    <ul class="conversation-list">
+      @for (conversation of conversations; track conversation.id) {
+        <li>
+          <button
+            type="button"
+            class="conversation-item"
+            [class.active]="conversation.id === activeConversationId"
+            [attr.aria-current]="conversation.id === activeConversationId ? 'true' : null"
+          >
+            <span class="conversation-avatar" aria-hidden="true">
+              <i [class]="conversation.icon"></i>
+            </span>
+            <span class="conversation-body">
+              <span class="conversation-top">
+                <strong>{{ conversation.name }}</strong>
+                <small class="conversation-time">{{ conversation.time }}</small>
+              </span>
+              <span class="conversation-snippet">{{ conversation.snippet }}</span>
+            </span>
+          </button>
+        </li>
+      }
+    </ul>
+  </aside>
+
+  <section class="thread-panel" aria-label="Conversation thread">
+    <header class="thread-header">
+      <div class="thread-title">
+        <strong>{{ activeConversation.name }}</strong>
+        <span>Order SH0001 · Standard delivery</span>
+      </div>
+      <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+    </header>
+
+    <div class="thread-messages">
+      @for (message of messages; track message.id) {
+        <div
+          class="message"
+          [class.incoming]="message.direction === 'incoming'"
+          [class.outgoing]="message.direction === 'outgoing'"
+        >
+          <p class="message-bubble">{{ message.text }}</p>
+          <small class="message-time">{{ message.time }}</small>
+        </div>
+      }
+    </div>
+
+    <form class="composer" (submit)="preventSubmit($event)">
+      <input
+        class="control"
+        type="text"
+        placeholder="Type a message…"
+        aria-label="Message"
+        disabled
+      />
+      <button type="submit" class="btn btn-primary btn-sm" disabled aria-label="Send message">
+        <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send
+      </button>
+    </form>
+  </section>
+</div>

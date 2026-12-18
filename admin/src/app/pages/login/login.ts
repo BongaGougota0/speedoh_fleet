@@ -5,6 +5,7 @@ import { SiteHeader } from '../../shared/site-header/site-header';
 import { SiteFooter } from '../../shared/site-footer/site-footer';
 import { Skeleton } from '../../shared/skeleton/skeleton';
 import { AuthService } from '../../core/auth/auth.service';
+import { hasAdminRole } from '../../core/auth/auth.models';
 import { ToastService } from '../../core/toast/toast.service';
 import { problemDetailMessage } from '../../core/http/problem-detail';
 
@@ -31,7 +32,11 @@ export class Login {
 
   constructor() {
     if (this.auth.isAuthenticated()) {
-      void this.router.navigate(['/orders']);
+      if (this.auth.isAdmin()) {
+        void this.router.navigate(['/orders']);
+      } else {
+        this.auth.logout();
+      }
     }
   }
 
@@ -47,6 +52,12 @@ export class Login {
     this.auth.login(email, password, remember).subscribe({
       next: (response) => {
         this.submitting.set(false);
+        const roles = response.user?.roles ?? this.auth.user()?.roles;
+        if (!hasAdminRole(roles)) {
+          this.auth.logout();
+          this.toast.error('Admin access required.');
+          return;
+        }
         const name = response.user?.name?.trim() || response.user?.email?.trim() || 'Admin';
         this.toast.success(`Welcome back, ${name}!`);
         void this.router.navigate(['/orders']);

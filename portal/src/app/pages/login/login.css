@@ -1,0 +1,55 @@
+:host {
+  display: block;
+}
+
+.auth-title {
+  font-size: 30px;
+  margin: 0;
+}
+
+.login-heading {
+  display: grid;
+  gap: 6px;
+}
+
+.login-brand {
+  font-size: 18px;
+}
+
+.auth-lead {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.control.ng-invalid.ng-touched {
+  border-color: var(--danger);
+}
+
+.login-skeleton {
+  display: grid;
+  gap: 18px;
+}
+
+.skeleton-heading {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.skeleton-field {
+  display: grid;
+  gap: 6px;
+}
+
+.skeleton-auth-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.skeleton-auth-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

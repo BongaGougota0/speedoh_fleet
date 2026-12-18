@@ -1,0 +1,405 @@
+<app-portal-shell role="client" active="client-new-order">
+  <div class="toolbar">
+    <h2>New order</h2>
+    <a class="btn btn-outline btn-sm" routerLink="/client/orders">Back to order history</a>
+  </div>
+
+  <form class="card order-form" [formGroup]="form" (submit)="onSubmit($event)" novalidate>
+    <section class="form-section">
+      <h3>Package</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label for="packageTypeId">Package type</label>
+          <select
+            id="packageTypeId"
+            class="control"
+            formControlName="packageTypeId"
+            [attr.aria-busy]="packageTypesLoading() ? 'true' : null"
+          >
+            <option value="">{{ packageTypePlaceholder() }}</option>
+            @for (type of packageTypes(); track type.id) {
+              <option [value]="type.id">{{ type.name }}</option>
+            }
+          </select>
+          @if (packageTypesError()) {
+            <span class="field-error option-error" role="alert">
+              Could not load package types.
+              <button
+                type="button"
+                class="btn btn-outline btn-sm option-retry"
+                (click)="loadPackageTypes()"
+              >
+                Retry
+              </button>
+            </span>
+          }
+          @if (form.controls.packageTypeId.touched && form.controls.packageTypeId.invalid) {
+            <span class="field-error">Package type is required.</span>
+          }
+        </div>
+
+        <div class="field">
+          <label for="deliveryZoneId">Delivery zone</label>
+          <select
+            id="deliveryZoneId"
+            class="control"
+            formControlName="deliveryZoneId"
+            [attr.aria-busy]="zonesLoading() ? 'true' : null"
+          >
+            <option value="">{{ zonePlaceholder() }}</option>
+            @for (zone of zones(); track zone.id) {
+              <option [value]="zone.id">{{ zone.name }}</option>
+            }
+          </select>
+          @if (zonesError()) {
+            <span class="field-error option-error" role="alert">
+              Could not load delivery zones.
+              <button
+                type="button"
+                class="btn btn-outline btn-sm option-retry"
+                (click)="loadZones()"
+              >
+                Retry
+              </button>
+            </span>
+          }
+          @if (form.controls.deliveryZoneId.touched && form.controls.deliveryZoneId.invalid) {
+            <span class="field-error">Delivery zone is required.</span>
+          }
+        </div>
+
+        <label class="field">
+          Weight (kg)
+          <input
+            class="control"
+            id="weight"
+            type="number"
+            inputmode="decimal"
+            min="0.01"
+            step="0.01"
+            required
+            formControlName="weight"
+          >
+          @if (numericError(form.controls.weight, 'Weight', true); as message) {
+            <span class="field-error">{{ message }}</span>
+          }
+        </label>
+
+        <label class="field">
+          Width (cm, optional)
+          <input
+            class="control"
+            id="width"
+            type="number"
+            inputmode="decimal"
+            min="0.01"
+            step="0.01"
+            formControlName="width"
+          >
+          @if (numericError(form.controls.width, 'Width'); as message) {
+            <span class="field-error">{{ message }}</span>
+          }
+        </label>
+
+        <label class="field">
+          Length (cm, optional)
+          <input
+            class="control"
+            id="length"
+            type="number"
+            inputmode="decimal"
+            min="0.01"
+            step="0.01"
+            formControlName="length"
+          >
+          @if (numericError(form.controls.length, 'Length'); as message) {
+            <span class="field-error">{{ message }}</span>
+          }
+        </label>
+
+        <label class="field">
+          Height (cm, optional)
+          <input
+            class="control"
+            id="height"
+            type="number"
+            inputmode="decimal"
+            min="0.01"
+            step="0.01"
+            formControlName="height"
+          >
+          @if (numericError(form.controls.height, 'Height'); as message) {
+            <span class="field-error">{{ message }}</span>
+          }
+        </label>
+
+        <label class="field wide">
+          Order note (optional)
+          <textarea
+            class="control"
+            id="note"
+            rows="3"
+            maxlength="191"
+            formControlName="note"
+          ></textarea>
+          @if (maxLengthError(form.controls.note, 'Order note'); as message) {
+            <span class="field-error">{{ message }}</span>
+          }
+        </label>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <h3>Pickup</h3>
+      <div class="form-grid">
+        <label class="field">
+          Pickup date
+          <input
+            class="control"
+            id="pickupDate"
+            type="date"
+            [attr.min]="today"
+            required
+            formControlName="pickupDate"
+          >
+          @if (form.controls.pickupDate.touched && form.controls.pickupDate.invalid) {
+            <span class="field-error">
+              @if (form.controls.pickupDate.hasError('required')) {
+                Pickup date is required.
+              } @else if (form.controls.pickupDate.hasError('pattern')) {
+                Enter a valid pickup date.
+              }
+            </span>
+          }
+        </label>
+
+        <label class="field">
+          Pickup time
+          <input
+            class="control"
+            id="pickupTime"
+            type="time"
+            required
+            formControlName="pickupTime"
+          >
+          @if (form.controls.pickupTime.touched && form.controls.pickupTime.invalid) {
+            <span class="field-error">
+              @if (form.controls.pickupTime.hasError('required')) {
+                Pickup time is required.
+              } @else if (form.controls.pickupTime.hasError('pattern')) {
+                Enter a valid pickup time.
+              }
+            </span>
+          }
+        </label>
+
+        <label class="field">
+          Pickup contact name
+          <input
+            class="control"
+            id="pickupContactName"
+            type="text"
+            autocomplete="name"
+            required
+            formControlName="pickupContactName"
+          >
+          @if (requiredTextError(form.controls.pickupContactName, 'Pickup contact name'); as message) {
+            <span class="field-error">{{ message }}</span>
+          }
+        </label>
+
+        <label class="field">
+          Pickup phone
+          <input
+            class="control"
+            id="pickupPhone"
+            type="tel"
+            autocomplete="tel"
+            required
+            formControlName="pickupPhone"
+          >
+          @if (requiredTextError(form.controls.pickupPhone, 'Pickup phone'); as message) {
+            <span class="field-error">{{ message }}</span>
+          }
+        </label>
+
+        <label class="field wide">
+          Pickup address
+          <input
+            class="control"
+            id="pickupAddress"
+            type="text"
+            autocomplete="street-address"
+            required
+            formControlName="pickupAddress"
+          >
+          @if (requiredTextError(form.controls.pickupAddress, 'Pickup address'); as message) {
+            <span class="field-error">{{ message }}</span>
+          }
+        </label>
+
+        <label class="field wide">
+          Pickup note (optional)
+          <textarea
+            class="control"
+            id="pickupNote"
+            rows="2"
+            maxlength="191"
+            formControlName="pickupNote"
+          ></textarea>
+          @if (maxLengthError(form.controls.pickupNote, 'Pickup note'); as message) {
+            <span class="field-error">{{ message }}</span>
+          }
+        </label>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <h3>Delivery</h3>
+      <div class="form-grid">
+        <label class="field">
+          Delivery date (optional)
+          <input
+            class="control"
+            id="deliveryDate"
+            type="date"
+            formControlName="deliveryDate"
+          >
+          @if (form.controls.deliveryDate.touched && form.controls.deliveryDate.hasError('pattern')) {
+            <span class="field-error">Enter a valid delivery date.</span>
+          }
+          @if (form.controls.deliveryDate.touched && form.hasError('deliveryDateBeforePickup')) {
+            <span class="field-error">Delivery date cannot be before the pickup date.</span>
+          }
+        </label>
+
+        <label class="field">
+          Delivery time (optional)
+          <input
+            class="control"
+            id="deliveryTime"
+            type="time"
+            formControlName="deliveryTime"
+          >
+          @if (form.controls.deliveryTime.touched && form.hasError('deliveryTimeRequiresDate')) {
+            <span class="field-error">Delivery time requires a delivery date.</span>
+          }
+          @if (form.controls.deliveryTime.touched && form.hasError('deliveryTimeBeforePickup')) {
+            <span class="field-error">Delivery time cannot be before the pickup time.</span>
+          }
+          @if (form.controls.deliveryTime.touched && form.controls.deliveryTime.hasError('pattern')) {
+            <span class="field-error">Enter a valid delivery time.</span>
+          }
+        </label>
+
+        <label class="field">
+          Delivery contact name
+          <input
+            class="control"
+            id="deliveryContactName"
+            type="text"
+            autocomplete="name"
+            required
+            formControlName="deliveryContactName"
+          >
+          @if (requiredTextError(form.controls.deliveryContactName, 'Delivery contact name'); as message) {
+            <span class="field-error">{{ message }}</span>
+          }
+        </label>
+
+        <label class="field">
+          Delivery phone
+          <input
+            class="control"
+            id="deliveryPhone"
+            type="tel"
+            autocomplete="tel"
+            required
+            formControlName="deliveryPhone"
+          >
+          @if (requiredTextError(form.controls.deliveryPhone, 'Delivery phone'); as message) {
+            <span class="field-error">{{ message }}</span>
+          }
+        </label>
+
+        <label class="field wide">
+          Delivery address
+          <input
+            class="control"
+            id="deliveryAddress"
+            type="text"
+            autocomplete="street-address"
+            required
+            formControlName="deliveryAddress"
+          >
+          @if (requiredTextError(form.controls.deliveryAddress, 'Delivery address'); as message) {
+            <span class="field-error">{{ message }}</span>
+          }
+        </label>
+
+        <label class="field wide">
+          Delivery note (optional)
+          <textarea
+            class="control"
+            id="deliveryNote"
+            rows="2"
+            maxlength="191"
+            formControlName="deliveryNote"
+          ></textarea>
+          @if (maxLengthError(form.controls.deliveryNote, 'Delivery note'); as message) {
+            <span class="field-error">{{ message }}</span>
+          }
+        </label>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <h3>Package images</h3>
+      <label class="field" for="order-images">
+        Package images (optional)
+        <input
+          id="order-images"
+          class="control image-input"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          capture="environment"
+          multiple
+          [disabled]="saving()"
+          (change)="onImagesSelected($event)"
+        >
+      </label>
+      <p class="hint">
+        Attach up to 5 images captured with your camera or chosen from your device (JPEG, PNG or
+        WebP), max 5 MB each.
+      </p>
+      @if (images().length > 0) {
+        <ul class="image-previews" aria-label="Selected images">
+          @for (image of images(); track image) {
+            <li class="image-preview card">
+              <img [src]="image.url" [alt]="image.file.name">
+              <div class="image-meta">
+                <span class="image-name">{{ image.file.name }}</span>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm"
+                  [disabled]="saving()"
+                  [attr.aria-label]="'Remove ' + image.file.name"
+                  (click)="removeImage(image)"
+                >
+                  Remove
+                </button>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <footer class="form-actions">
+      <a class="btn btn-outline" routerLink="/client/orders">Cancel</a>
+      <button type="submit" class="btn btn-primary" [disabled]="saving()">
+        {{ saving() ? 'Creating order…' : 'Create order' }}
+      </button>
+    </footer>
+  </form>
+</app-portal-shell>

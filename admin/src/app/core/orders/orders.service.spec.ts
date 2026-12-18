@@ -15,6 +15,7 @@ function orderDetail(overrides: Partial<OrderDetailResponse> = {}): OrderDetailR
     customerEmail: 'naledi@example.co.za',
     customerPhone: '082 555 0101',
     status: 'successful',
+    deliveryStatus: 'pending',
     driverId: 2,
     driverName: 'Lerato Mokoena',
     packageTypeId: 5,
@@ -38,6 +39,9 @@ function orderDetail(overrides: Partial<OrderDetailResponse> = {}): OrderDetailR
     reason: null,
     createdAt: '2026-02-01T08:00:00',
     updatedAt: '2026-02-01T09:00:00',
+    completedAt: null,
+    pickupStop: null,
+    deliveryStop: null,
     images: [],
     ...overrides,
   };
@@ -59,8 +63,24 @@ describe('OrdersService', () => {
     httpMock.verify();
   });
 
-  it('loads an order detail with GET /api/orders/{id}', () => {
-    const response = orderDetail();
+  it('loads an order detail with GET /api/orders/{id} including delivery and stop fields', () => {
+    const response = orderDetail({
+      deliveryStatus: 'completed',
+      completedAt: '2026-02-02T14:30:00',
+      pickupStop: {
+        name: 'Naledi Khumalo',
+        phone: '082 555 0101',
+        address: '12 Long Street, Cape Town',
+        note: 'Ring the bell',
+      },
+      deliveryStop: {
+        name: 'James Naidoo',
+        phone: '083 555 0102',
+        address: '45 Main Road, Durban',
+        note: null,
+      },
+      images: ['http://localhost:9000/uploads/orders/5/abc.jpg'],
+    });
     let result: OrderDetailResponse | undefined;
     service.getOrder(5).subscribe((value) => {
       result = value;
@@ -72,6 +92,11 @@ describe('OrdersService', () => {
     request.flush(response);
 
     expect(result).toEqual(response);
+    expect(result?.deliveryStatus).toBe('completed');
+    expect(result?.completedAt).toBe('2026-02-02T14:30:00');
+    expect(result?.pickupStop?.name).toBe('Naledi Khumalo');
+    expect(result?.deliveryStop?.address).toBe('45 Main Road, Durban');
+    expect(result?.images).toEqual(['http://localhost:9000/uploads/orders/5/abc.jpg']);
   });
 
   it('updates an order with PUT /api/orders/{id} and the request body', () => {

@@ -11,6 +11,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,16 +53,19 @@ class AuthControllerIntegrationTest extends AbstractIntegrationTest {
     private final ObjectMapper objectMapper;
     private final UserRepository userRepository;
     private final JwtEncoder jwtEncoder;
+    private final JdbcTemplate jdbcTemplate;
 
     @Autowired
     AuthControllerIntegrationTest(MockMvc mockMvc,
                                   ObjectMapper objectMapper,
                                   UserRepository userRepository,
-                                  JwtEncoder jwtEncoder) {
+                                  JwtEncoder jwtEncoder,
+                                  JdbcTemplate jdbcTemplate) {
         this.mockMvc = mockMvc;
         this.objectMapper = objectMapper;
         this.userRepository = userRepository;
         this.jwtEncoder = jwtEncoder;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Test
@@ -170,15 +174,35 @@ class AuthControllerIntegrationTest extends AbstractIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"thabo.mokoena@speedoh.co.za", "naledi.khumalo@example.co.za"})
-    void loginValidNonAdminReturns403(String email) throws Exception {
-        mockMvc.perform(post("/api/auth/login")
+    void loginAllowedPortalRolesSucceed(String email) throws Exception {
+        var result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody(email, ADMIN_PASSWORD)))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andReturn();
+        var body = objectMapper.readTree(result.getResponse().getContentAsString());
+        var token = body.get("token").asText();
+        assertThat(token).isNotBlank();
+        var payload = AuthTestSupport.decodeJwtPayload(token, objectMapper);
+        var expectedRole = email.startsWith("thabo") ? "driver" : "customer";
+        assertThat(payload.get("roles").size()).isEqualTo(1);
+        assertThat(payload.get("roles").get(0).asText()).isEqualTo(expectedRole);
+        assertThat(body.get("user").get("roles").get(0).asText()).isEqualTo(expectedRole);
+    }
+
+    @Test
+    void loginUserWithoutAllowedRoleReturns403() throws Exception {
+        jdbcTemplate.update("DELETE FROM model_has_roles WHERE model_id = 5 AND role_id = 3");
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginBody("naledi.khumalo@example.co.za", ADMIN_PASSWORD)))
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Forbidden"))
                 .andExpect(jsonPath("$.status").value(403))
-                .andExpect(jsonPath("$.detail").value("Admin access required"));
+                .andExpect(jsonPath("$.detail").value("Account has no access"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -229,6 +253,25 @@ class AuthControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void meAllowsDriverAndCustomerTokens() throws Exception {
+        var driverToken = AuthTestSupport.loginAsDriver(mockMvc, objectMapper);
+        mockMvc.perform(get("/api/auth/me")
+                        .header(HttpHeaders.AUTHORIZATION, AuthTestSupport.bearer(driverToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(2))
+                .andExpect(jsonPath("$.name").value("Thabo Mokoena"))
+                .andExpect(jsonPath("$.roles[0]").value("driver"));
+
+        var customerToken = AuthTestSupport.loginAsCustomer(mockMvc, objectMapper);
+        mockMvc.perform(get("/api/auth/me")
+                        .header(HttpHeaders.AUTHORIZATION, AuthTestSupport.bearer(customerToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(5))
+                .andExpect(jsonPath("$.name").value("Naledi Khumalo"))
+                .andExpect(jsonPath("$.roles[0]").value("customer"));
+    }
+
+    @Test
     void meDoesNotQueryDatabaseAfterTokenIssued() throws Exception {
         var token = AuthTestSupport.loginAsAdmin(mockMvc, objectMapper);
         var admin = userRepository.findById(1L).orElseThrow();
@@ -247,7 +290,7 @@ class AuthControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/auth/me", "/api/orders"})
+    @ValueSource(strings = {"/api/auth/me", "/api/orders", "/api/client/orders", "/api/driver/orders"})
     void missingAuthorizationHeaderReturns401ProblemDetail(String path) throws Exception {
         var result = mockMvc.perform(get(path))
                 .andExpect(status().isUnauthorized())
@@ -358,7 +401,7 @@ class AuthControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Forbidden"))
                 .andExpect(jsonPath("$.status").value(403))
-                .andExpect(jsonPath("$.detail").value("Admin access required"));
+                .andExpect(jsonPath("$.detail").value("Access denied"));
     }
 
     @Test
@@ -380,7 +423,50 @@ class AuthControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Forbidden"))
                 .andExpect(jsonPath("$.status").value(403))
-                .andExpect(jsonPath("$.detail").value("Admin access required"));
+                .andExpect(jsonPath("$.detail").value("Access denied"));
+    }
+
+    @ParameterizedTest(name = "{0} token -> {1}")
+    @MethodSource("forbiddenRoleMatrix")
+    void forbiddenRoleMatrixReturns403(String role, String path) throws Exception {
+        var token = switch (role) {
+            case "admin" -> AuthTestSupport.loginAsAdmin(mockMvc, objectMapper);
+            case "driver" -> AuthTestSupport.loginAsDriver(mockMvc, objectMapper);
+            case "customer" -> AuthTestSupport.loginAsCustomer(mockMvc, objectMapper);
+            default -> throw new IllegalArgumentException("Unknown role: " + role);
+        };
+        var result = mockMvc.perform(get(path)
+                        .header(HttpHeaders.AUTHORIZATION, AuthTestSupport.bearer(token)))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Forbidden"))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.detail").value("Access denied"))
+                .andReturn();
+        assertNoInternals(result.getResponse().getContentAsString());
+    }
+
+    @Test
+    void corsPreflightPortalOriginAllowed() throws Exception {
+        mockMvc.perform(options("/api/orders")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:4300")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Authorization, Content-Type"))
+                .andExpect(status().is2xxSuccessful())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:4300"))
+                .andExpect(header().string(
+                        HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS,
+                        containsString("GET")
+                ));
+    }
+
+    @Test
+    void corsPreflightUploadsPortalOriginAllowed() throws Exception {
+        mockMvc.perform(options("/uploads/orders/1/image.jpg")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:4300")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().is2xxSuccessful())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:4300"));
     }
 
     @Test
@@ -456,6 +542,18 @@ class AuthControllerIntegrationTest extends AbstractIntegrationTest {
                 .doesNotContain("select ")
                 .doesNotContain("insert ")
                 .doesNotContain("stack");
+    }
+
+    private static Stream<Arguments> forbiddenRoleMatrix() {
+        return Stream.of(
+                Arguments.of("admin", "/api/client/orders"),
+                Arguments.of("admin", "/api/client/package-types"),
+                Arguments.of("admin", "/api/driver/orders"),
+                Arguments.of("driver", "/api/orders"),
+                Arguments.of("driver", "/api/client/orders"),
+                Arguments.of("customer", "/api/orders"),
+                Arguments.of("customer", "/api/driver/orders")
+        );
     }
 
     private static Stream<Arguments> invalidLoginPayloads() {

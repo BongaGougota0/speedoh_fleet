@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Objects;
 
 public record OrderDetailResponse(
         Long id,
@@ -13,6 +14,7 @@ public record OrderDetailResponse(
         String customerEmail,
         String customerPhone,
         String status,
+        String deliveryStatus,
         Long driverId,
         String driverName,
         Long packageTypeId,
@@ -36,5 +38,12 @@ public record OrderDetailResponse(
         String reason,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
+        LocalDateTime completedAt,
+        StopDetailResponse pickupStop,
+        StopDetailResponse deliveryStop,
         List<String> images) {
+
+    public OrderDetailResponse {
+        images = Objects.isNull(images) ? List.of() : List.copyOf(images);
+    }
 }

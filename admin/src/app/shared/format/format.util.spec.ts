@@ -1,4 +1,10 @@
-import { formatDateTime, formatOrderStatus, formatSchedule, formatZar } from './format.util';
+import {
+  formatDateTime,
+  formatDeliveryStatus,
+  formatOrderStatus,
+  formatSchedule,
+  formatZar,
+} from './format.util';
 
 describe('format utilities', () => {
   describe('formatOrderStatus', () => {
@@ -19,6 +25,23 @@ describe('format utilities', () => {
       expect(formatOrderStatus(null)).toBe('—');
       expect(formatOrderStatus(undefined)).toBe('—');
       expect(formatOrderStatus('')).toBe('—');
+    });
+  });
+
+  describe('formatDeliveryStatus', () => {
+    it('maps pending and completed to display labels', () => {
+      expect(formatDeliveryStatus('pending')).toBe('Pending');
+      expect(formatDeliveryStatus('completed')).toBe('Completed');
+    });
+
+    it('falls back to the raw value for unknown statuses', () => {
+      expect(formatDeliveryStatus('in_transit')).toBe('in_transit');
+    });
+
+    it('returns an em dash for missing statuses', () => {
+      expect(formatDeliveryStatus(null)).toBe('—');
+      expect(formatDeliveryStatus(undefined)).toBe('—');
+      expect(formatDeliveryStatus('')).toBe('—');
     });
   });
 

@@ -1,0 +1,153 @@
+<app-portal-shell role="client" active="client-orders">
+  <div class="toolbar">
+    <h2>Order history</h2>
+    <a class="btn btn-navy btn-sm" routerLink="/client/orders/new">
+      <i class="fa-solid fa-plus" aria-hidden="true"></i> New order
+    </a>
+  </div>
+
+  @if (loading()) {
+    <div class="card table-wrap" role="status" aria-live="polite" aria-busy="true">
+      <span class="sr-only">Loading orders…</span>
+      <table>
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Package</th>
+            <th>Pickup</th>
+            <th>Delivery</th>
+            <th>Payment status</th>
+            <th>Delivery status</th>
+            <th>Total</th>
+            <th>Created</th>
+            <th>View</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of skeletonRows; track row) {
+            <tr>
+              <td><app-skeleton width="72px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="90px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="120px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="120px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="80px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="86px" height="24px" radius="99px"></app-skeleton></td>
+              <td><app-skeleton width="80px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="110px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="38px" height="38px" radius="var(--radius)"></app-skeleton></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else if (error()) {
+    <div class="card state-card error-state" role="alert">
+      <p>{{ error() }}</p>
+      <button type="button" class="btn btn-outline btn-sm" (click)="loadOrders()">Retry</button>
+    </div>
+  } @else if (rows().length === 0) {
+    <div class="card empty">
+      <i class="fa-solid fa-box-open" aria-hidden="true"></i>
+      <p>No orders yet.</p>
+      <a class="btn btn-primary btn-sm empty-action" routerLink="/client/orders/new">
+        Create your first order
+      </a>
+    </div>
+  } @else {
+    <div class="card table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Package</th>
+            <th>Pickup</th>
+            <th>Delivery</th>
+            <th>Payment status</th>
+            <th>Delivery status</th>
+            <th>Total</th>
+            <th>Created</th>
+            <th>View</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (order of rows(); track order.id) {
+            <tr>
+              <td>{{ order.code }}</td>
+              <td>{{ order.packageType }}</td>
+              <td>{{ order.pickup }}</td>
+              <td>{{ order.delivery }}</td>
+              <td>{{ order.paymentStatus }}</td>
+              <td><span [class]="order.deliveryBadgeClass">{{ order.deliveryStatus }}</span></td>
+              <td>{{ order.total }}</td>
+              <td class="date">{{ order.created }}</td>
+              <td>
+                <button
+                  type="button"
+                  class="btn btn-icon accent"
+                  [attr.aria-label]="'View order ' + order.code"
+                  (click)="openOrder(order.id)"
+                >
+                  <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</app-portal-shell>
+
+<dialog
+  class="card modal"
+  id="order-detail-modal"
+  aria-labelledby="order-detail-title"
+  #detailModal
+  (cancel)="onDialogCancel($event)"
+  (close)="onDialogClose()"
+>
+  <header class="modal-header">
+    <h2 id="order-detail-title">Order details</h2>
+    <button type="button" class="btn btn-ghost" aria-label="Close" (click)="onCloseRequest()">
+      <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+    </button>
+  </header>
+  <div
+    class="modal-body"
+    [attr.role]="detailLoading() ? 'status' : null"
+    [attr.aria-live]="detailLoading() ? 'polite' : null"
+    [attr.aria-busy]="detailLoading() ? 'true' : null"
+  >
+    @if (detailLoading()) {
+      <span class="sr-only">Loading order…</span>
+      @for (field of skeletonFields; track field) {
+        <div class="skeleton-field">
+          <app-skeleton width="90px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="40px" radius="var(--radius)"></app-skeleton>
+        </div>
+      }
+    } @else if (detailError()) {
+      <div class="wide error-state" role="alert">
+        <p>Could not load order.</p>
+        <button type="button" class="btn btn-outline btn-sm" (click)="retryDetail()">Retry</button>
+      </div>
+    } @else if (detail(); as order) {
+      <app-image-slider
+        class="wide"
+        [images]="order.images"
+        label="Order images"
+      ></app-image-slider>
+      <dl class="wide detail-grid">
+        @for (field of detailFields(); track field.key) {
+          <div class="detail-item" [class.wide]="field.wide">
+            <dt>{{ field.label }}</dt>
+            <dd>{{ field.value }}</dd>
+          </div>
+        }
+      </dl>
+    }
+  </div>
+  <footer class="modal-footer">
+    <button type="button" class="btn btn-outline" (click)="onCloseRequest()">Close</button>
+  </footer>
+</dialog>

@@ -21,15 +21,32 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 public final class AuthTestSupport {
 
     private static final String ADMIN_EMAIL = "admin@speedoh.co.za";
-    private static final String ADMIN_PASSWORD = "Speedoh@123";
+    private static final String DRIVER_EMAIL = "thabo.mokoena@speedoh.co.za";
+    private static final String CUSTOMER_EMAIL = "naledi.khumalo@example.co.za";
+    private static final String DEFAULT_PASSWORD = "Speedoh@123";
 
     private AuthTestSupport() {
     }
 
     public static String loginAsAdmin(MockMvc mockMvc, ObjectMapper objectMapper) throws Exception {
+        return login(mockMvc, objectMapper, ADMIN_EMAIL, DEFAULT_PASSWORD);
+    }
+
+    public static String loginAsDriver(MockMvc mockMvc, ObjectMapper objectMapper) throws Exception {
+        return login(mockMvc, objectMapper, DRIVER_EMAIL, DEFAULT_PASSWORD);
+    }
+
+    public static String loginAsCustomer(MockMvc mockMvc, ObjectMapper objectMapper) throws Exception {
+        return login(mockMvc, objectMapper, CUSTOMER_EMAIL, DEFAULT_PASSWORD);
+    }
+
+    public static String login(MockMvc mockMvc,
+                               ObjectMapper objectMapper,
+                               String email,
+                               String password) throws Exception {
         var body = objectMapper.writeValueAsString(Map.of(
-                "email", ADMIN_EMAIL,
-                "password", ADMIN_PASSWORD
+                "email", email,
+                "password", password
         ));
         var result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

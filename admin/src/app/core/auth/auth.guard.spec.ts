@@ -57,11 +57,38 @@ describe('authGuard', () => {
     sessionStorage.clear();
   });
 
-  it('allows navigation with a valid non-expired token', () => {
+  it('allows navigation with a valid non-expired admin token', () => {
     localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, makeToken());
 
     expect(runGuard()).toBe(true);
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['uppercase', ['ADMIN']],
+    ['mixed case', ['Admin']],
+    ['mixed roles', ['driver', 'admin']],
+  ])('allows navigation for an %s admin role token', (_label, roles) => {
+    localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, makeToken({ roles }));
+
+    expect(runGuard()).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).not.toBeNull();
+  });
+
+  it.each([
+    ['driver', { roles: ['driver'] }],
+    ['customer', { roles: ['customer'] }],
+    ['empty roles', { roles: [] }],
+    ['missing roles', { roles: undefined }],
+  ])('clears the session and redirects for a valid %s token', (_label, overrides) => {
+    localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, makeToken(overrides));
+
+    expect(runGuard()).toBe(false);
+    expect(localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBeNull();
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(['/login']);
   });
 
   it('redirects to /login when no token is stored', () => {

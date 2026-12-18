@@ -45,6 +45,10 @@ public class Order extends AuditableEntity {
     @Column(name = "payment_status", nullable = false, length = 191)
     private OrderPaymentStatus paymentStatus;
 
+    @Convert(converter = DeliveryStatusConverter.class)
+    @Column(name = "delivery_status", nullable = false, length = 191)
+    private DeliveryStatus deliveryStatus = DeliveryStatus.PENDING;
+
     @Column(name = "sub_total", nullable = false, precision = 15, scale = 2)
     private BigDecimal subTotal;
 
@@ -102,6 +106,9 @@ public class Order extends AuditableEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "driver_id")
     private User driver;
+
+    @Column(name = "completed_at")
+    private LocalDateTime completedAt;
 
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;

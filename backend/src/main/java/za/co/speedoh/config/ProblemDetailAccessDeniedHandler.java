@@ -26,7 +26,7 @@ public class ProblemDetailAccessDeniedHandler implements AccessDeniedHandler {
     public void handle(HttpServletRequest request,
                        HttpServletResponse response,
                        AccessDeniedException accessDeniedException) throws IOException {
-        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Admin access required");
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Access denied");
         problem.setTitle("Forbidden");
         problem.setStatus(HttpStatus.FORBIDDEN.value());
         response.setStatus(HttpStatus.FORBIDDEN.value());

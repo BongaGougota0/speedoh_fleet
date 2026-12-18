@@ -53,6 +53,7 @@ function orderDetail(overrides: Partial<OrderDetailResponse> = {}): OrderDetailR
     customerEmail: 'naledi@example.co.za',
     customerPhone: '082 555 0101',
     status: 'successful',
+    deliveryStatus: 'pending',
     driverId: 2,
     driverName: 'Lerato Mokoena',
     packageTypeId: 5,
@@ -76,6 +77,9 @@ function orderDetail(overrides: Partial<OrderDetailResponse> = {}): OrderDetailR
     reason: null,
     createdAt: '2026-02-01T08:00:00',
     updatedAt: '2026-02-01T09:00:00',
+    completedAt: null,
+    pickupStop: null,
+    deliveryStop: null,
     images: [],
     ...overrides,
   };
@@ -617,6 +621,7 @@ describe('Orders', () => {
     expect(orderModal().querySelectorAll('.slider-dot')).toHaveLength(3);
     expect(detailValue('Code')).toBe('SH0005');
     expect(detailValue('Status')).toBe('Successful');
+    expect(detailValue('Delivery status')).toBe('Pending');
     expect(detailValue('Customer name')).toBe('Naledi Khumalo');
     expect(detailValue('Email')).toBe('naledi@example.co.za');
     expect(detailValue('Phone')).toBe('082 555 0101');
@@ -637,8 +642,17 @@ describe('Orders', () => {
     expect(detailValue('Payer')).toBe('Yes');
     expect(detailValue('Note')).toBe('Call on arrival');
     expect(detailValue('Reason')).toBe('—');
+    expect(detailValue('Pickup stop contact')).toBe('—');
+    expect(detailValue('Pickup stop phone')).toBe('—');
+    expect(detailValue('Pickup stop address')).toBe('—');
+    expect(detailValue('Pickup stop note')).toBe('—');
+    expect(detailValue('Delivery stop contact')).toBe('—');
+    expect(detailValue('Delivery stop phone')).toBe('—');
+    expect(detailValue('Delivery stop address')).toBe('—');
+    expect(detailValue('Delivery stop note')).toBe('—');
     expect(detailValue('Created at')).toBe('01 Feb 2026 08:00 am');
     expect(detailValue('Updated at')).toBe('01 Feb 2026 09:00 am');
+    expect(detailValue('Completed at')).toBe('—');
     expect(modalButtonWithText('Close')).toBeDefined();
     expect(modalButtonWithText('Cancel order')).toBeDefined();
     expect(modalButtonWithText('Edit')).toBeDefined();
@@ -705,6 +719,73 @@ describe('Orders', () => {
     expect(detailValue('Payer')).toBe('No');
     expect(detailValue('Note')).toBe('—');
     expect(detailValue('Reason')).toBe('Customer requested');
+    expect(detailValue('Delivery status')).toBe('Pending');
+    expect(detailValue('Completed at')).toBe('—');
+    expect(detailValue('Pickup stop contact')).toBe('—');
+    expect(detailValue('Pickup stop phone')).toBe('—');
+    expect(detailValue('Pickup stop address')).toBe('—');
+    expect(detailValue('Pickup stop note')).toBe('—');
+    expect(detailValue('Delivery stop contact')).toBe('—');
+    expect(detailValue('Delivery stop phone')).toBe('—');
+    expect(detailValue('Delivery stop address')).toBe('—');
+    expect(detailValue('Delivery stop note')).toBe('—');
+  });
+
+  it('renders completed delivery details, stop fields and uploaded images in the slider', () => {
+    ordersRequest({ page: '0', size: '10' }).flush(pageOf([order({ id: 5 })]));
+    fixture.detectChanges();
+    stubOrderModal();
+    openOrderModal(5, 'View');
+    const requests = expectModalRequests(5);
+    requests.detail.flush(
+      orderDetail({
+        deliveryStatus: 'completed',
+        completedAt: '2026-02-02T15:45:00',
+        pickupStop: {
+          name: 'Naledi Khumalo',
+          phone: '082 555 0101',
+          address: '12 Long Street, Cape Town',
+          note: 'Ring the bell',
+        },
+        deliveryStop: {
+          name: 'James Naidoo',
+          phone: '083 555 0102',
+          address: '45 Main Road, Durban',
+          note: 'Leave at reception',
+        },
+        images: [
+          'http://localhost:9000/uploads/orders/5/first.jpg',
+          'http://localhost:9000/uploads/orders/5/second.png',
+        ],
+      }),
+    );
+    requests.drivers.flush(drivers);
+    fixture.detectChanges();
+
+    expect(detailValue('Delivery status')).toBe('Completed');
+    expect(detailValue('Completed at')).toBe('02 Feb 2026 03:45 pm');
+    expect(detailValue('Pickup stop contact')).toBe('Naledi Khumalo');
+    expect(detailValue('Pickup stop phone')).toBe('082 555 0101');
+    expect(detailValue('Pickup stop address')).toBe('12 Long Street, Cape Town');
+    expect(detailValue('Pickup stop note')).toBe('Ring the bell');
+    expect(detailValue('Delivery stop contact')).toBe('James Naidoo');
+    expect(detailValue('Delivery stop phone')).toBe('083 555 0102');
+    expect(detailValue('Delivery stop address')).toBe('45 Main Road, Durban');
+    expect(detailValue('Delivery stop note')).toBe('Leave at reception');
+
+    expect(modalImage().getAttribute('src')).toBe(
+      'http://localhost:9000/uploads/orders/5/first.jpg',
+    );
+    expect(modalImage().alt).toBe('Order images image 1 of 2');
+    expect(orderModal().querySelectorAll('.slider-dot')).toHaveLength(2);
+
+    (orderModal().querySelector('.slider-nav.next') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(modalImage().getAttribute('src')).toBe(
+      'http://localhost:9000/uploads/orders/5/second.png',
+    );
+    expect(modalImage().alt).toBe('Order images image 2 of 2');
   });
 
   it('switches from view to edit mode without refetching, with driver, status and note editable', () => {

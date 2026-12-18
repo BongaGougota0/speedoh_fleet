@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="No image available">
+  <rect width="640" height="360" fill="#5b6b80"/>
+  <rect x="0" y="0" width="240" height="360" fill="#2f6fad"/>
+  <rect x="196" y="64" width="180" height="232" rx="16" fill="#e8f2fd"/>
+  <rect x="226" y="98" width="120" height="14" rx="7" fill="#5b6b80"/>
+  <rect x="226" y="128" width="82" height="14" rx="7" fill="#5b6b80"/>
+  <rect x="226" y="164" width="120" height="72" rx="10" fill="#c2410c"/>
+  <circle cx="286" cy="200" r="20" fill="#e8f2fd"/>
+  <path d="M278 200h16M286 192v16" stroke="#c2410c" stroke-width="5" stroke-linecap="round"/>
+  <text x="320" y="328" text-anchor="middle" fill="#e8f2fd" font-family="Outfit, Arial, sans-serif" font-size="24" font-weight="600">No image available</text>
+</svg>
