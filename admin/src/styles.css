@@ -141,7 +141,32 @@ h1 span{display:block;color:var(--blue)}
 .menu .divider{border-top:1px solid #fff}
 .sidebar :focus-visible{outline-color:#fff;outline-offset:-3px}
 .submenu{background:var(--navy-sub)}
-.submenu .active{color:var(--accent-soft)}
+.submenu .active,
+.menu a.active {
+  color: var(--accent-soft);
+}
+.online-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.menu-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--orange);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
 .main{flex:1;min-width:0}
 .topbar{display:flex;align-items:center;gap:16px;height:61px;padding:0 24px;background:var(--surface);box-shadow:0 1px 5px rgba(0,0,0,.1)}
 .topbar .spacer{flex:1}

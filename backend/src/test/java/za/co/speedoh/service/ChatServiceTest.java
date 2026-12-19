@@ -13,14 +13,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.redisson.api.RAtomicLong;
 import org.redisson.api.RList;
-import org.redisson.api.RSetCache;
 import org.redisson.api.RTopic;
 import org.redisson.api.RedissonClient;
 import za.co.speedoh.chat.model.ChatMessage;
-import za.co.speedoh.chat.model.PresenceEvent;
 import za.co.speedoh.config.ChatProperties;
+import za.co.speedoh.exceptions.ChatRoomUnavailableException;
 import za.co.speedoh.exceptions.ChatStorageException;
 import za.co.speedoh.exceptions.InvalidChatMessageException;
 import za.co.speedoh.exceptions.InvalidChatRoomException;
@@ -29,19 +27,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -66,13 +58,10 @@ class ChatServiceTest {
     private RTopic topic;
 
     @Mock
-    private RSetCache<String> presenceSet;
-
-    @Mock
-    private RAtomicLong connectionCount;
+    private ChatRoomService chatRoomService;
 
     @Test
-    void sendMessageStoresHistoryThenPublishesEnvelopeWithServerGeneratedFields() throws Exception {
+    void sendMessageChecksAccessThenStoresHistoryAndPublishesEnvelopeWithServerGeneratedFields() throws Exception {
         var service = service(2000, 200);
         when(redissonClient.<String>getList("chat:room:room-1:history")).thenReturn(historyList);
         when(redissonClient.getTopic("chat:room:room-1")).thenReturn(topic);
@@ -85,13 +74,14 @@ class ChatServiceTest {
 
         ArgumentCaptor<String> historyCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> publishedCaptor = ArgumentCaptor.forClass(String.class);
-        InOrder order = inOrder(historyList, topic);
+        InOrder order = inOrder(chatRoomService, historyList, topic);
+        order.verify(chatRoomService).requireSendAccess("1", ROOM_ID);
         order.verify(historyList).add(historyCaptor.capture());
         order.verify(historyList).trim(-200, -1);
         order.verify(topic).publish(publishedCaptor.capture());
 
         assertThat(result.id()).isNotBlank();
-        assertThat(UUID.fromString(result.id())).isNotNull();
+        assertThat(java.util.UUID.fromString(result.id())).isNotNull();
         assertThat(result.roomId()).isEqualTo(ROOM_ID);
         assertThat(result.senderId()).isEqualTo("1");
         assertThat(result.content()).isEqualTo("hello");
@@ -151,7 +141,7 @@ class ChatServiceTest {
                 .hasMessage("Invalid message")
                 .extracting("code")
                 .isEqualTo("4000");
-        verifyNoInteractions(redissonClient);
+        verifyNoInteractions(redissonClient, chatRoomService);
     }
 
     @Test
@@ -163,7 +153,7 @@ class ChatServiceTest {
                 .hasMessage("Message exceeds 2000 characters")
                 .extracting("code")
                 .isEqualTo("4003");
-        verifyNoInteractions(redissonClient);
+        verifyNoInteractions(redissonClient, chatRoomService);
     }
 
     @ParameterizedTest
@@ -174,7 +164,7 @@ class ChatServiceTest {
 
         assertThatThrownBy(() -> service.sendMessage(roomId, "1", "hello"))
                 .isInstanceOf(InvalidChatRoomException.class);
-        verifyNoInteractions(redissonClient);
+        verifyNoInteractions(redissonClient, chatRoomService);
     }
 
     @Test
@@ -183,6 +173,18 @@ class ChatServiceTest {
 
         assertThatThrownBy(() -> service.sendMessage("a".repeat(65), "1", "hello"))
                 .isInstanceOf(InvalidChatRoomException.class);
+        verifyNoInteractions(redissonClient, chatRoomService);
+    }
+
+    @Test
+    void sendMessageRejectsUnavailableRoomWithoutPersistingOrPublishing() {
+        var service = service(2000, 200);
+        doThrow(new ChatRoomUnavailableException()).when(chatRoomService)
+                .requireSendAccess("1", ROOM_ID);
+
+        assertThatThrownBy(() -> service.sendMessage(ROOM_ID, "1", "hello"))
+                .isInstanceOf(ChatRoomUnavailableException.class)
+                .hasMessage("Chat room is no longer available");
         verifyNoInteractions(redissonClient);
     }
 
@@ -252,127 +254,6 @@ class ChatServiceTest {
         verifyNoInteractions(redissonClient);
     }
 
-    @Test
-    void getOnlineUsersReturnsSortedSetFromPresenceCache() {
-        var service = service(2000, 200);
-        when(redissonClient.<String>getSetCache("chat:room:room-1:presence")).thenReturn(presenceSet);
-        when(presenceSet.readAll()).thenReturn(Set.of("2", "1"));
-
-        var onlineUsers = service.getOnlineUsers(ROOM_ID);
-
-        assertThat(onlineUsers).containsExactly("1", "2");
-    }
-
-    @Test
-    void presenceCountsConnectionsAndPublishesOnlyOnTransitions() throws Exception {
-        var service = service(2000, 200);
-        var count = new AtomicLong();
-        var published = new ArrayList<String>();
-        when(redissonClient.getAtomicLong("chat:room:room-1:conn:1")).thenReturn(connectionCount);
-        when(redissonClient.<String>getSetCache("chat:room:room-1:presence")).thenReturn(presenceSet);
-        when(redissonClient.getTopic("chat:room:room-1")).thenReturn(topic);
-        when(connectionCount.incrementAndGet()).thenAnswer(invocation -> count.incrementAndGet());
-        when(connectionCount.decrementAndGet()).thenAnswer(invocation -> count.decrementAndGet());
-        when(connectionCount.expire(any(Duration.class))).thenReturn(true);
-        when(connectionCount.delete()).thenReturn(true);
-        when(presenceSet.add(anyString(), anyLong(), any(TimeUnit.class))).thenReturn(true);
-        when(presenceSet.remove(anyString())).thenReturn(true);
-        when(topic.publish(anyString())).thenAnswer(invocation -> {
-            published.add(invocation.getArgument(0));
-            return 1L;
-        });
-
-        service.markOnline(ROOM_ID, "1");
-
-        assertThat(count.get()).isEqualTo(1L);
-        verify(connectionCount).expire(Duration.ofSeconds(60));
-        verify(presenceSet).add("1", 60_000L, TimeUnit.MILLISECONDS);
-        assertThat(published).hasSize(1);
-        var onlineEvent = objectMapper.readTree(published.get(0));
-        assertThat(onlineEvent.get("type").asText()).isEqualTo("PRESENCE");
-        assertThat(onlineEvent.get("event").asText()).isEqualTo("ONLINE");
-        assertThat(onlineEvent.get("userId").asText()).isEqualTo("1");
-
-        service.markOnline(ROOM_ID, "1");
-
-        assertThat(count.get()).isEqualTo(2L);
-        verify(presenceSet, times(2)).add("1", 60_000L, TimeUnit.MILLISECONDS);
-        assertThat(published).hasSize(1);
-
-        service.refreshPresence(ROOM_ID, "1");
-
-        verify(connectionCount, times(3)).expire(Duration.ofSeconds(60));
-        verify(presenceSet, times(3)).add("1", 60_000L, TimeUnit.MILLISECONDS);
-        assertThat(published).hasSize(1);
-
-        service.markOffline(ROOM_ID, "1");
-
-        assertThat(count.get()).isEqualTo(1L);
-        verify(connectionCount, never()).delete();
-        verify(presenceSet, never()).remove(anyString());
-        assertThat(published).hasSize(1);
-
-        service.markOffline(ROOM_ID, "1");
-
-        assertThat(count.get()).isZero();
-        verify(connectionCount).delete();
-        verify(presenceSet).remove("1");
-        assertThat(published).hasSize(2);
-        var offlineEvent = objectMapper.readTree(published.get(1));
-        assertThat(offlineEvent.get("type").asText()).isEqualTo("PRESENCE");
-        assertThat(offlineEvent.get("event").asText()).isEqualTo(PresenceEvent.OFFLINE);
-        assertThat(offlineEvent.get("userId").asText()).isEqualTo("1");
-    }
-
-    @Test
-    void refreshPresenceRefreshesConnectionTtlAndPresenceEntry() {
-        var service = service(2000, 200);
-        when(redissonClient.getAtomicLong("chat:room:room-1:conn:1")).thenReturn(connectionCount);
-        when(redissonClient.<String>getSetCache("chat:room:room-1:presence")).thenReturn(presenceSet);
-        when(connectionCount.expire(Duration.ofSeconds(60))).thenReturn(true);
-        when(presenceSet.add("1", 60_000L, TimeUnit.MILLISECONDS)).thenReturn(true);
-
-        service.refreshPresence(ROOM_ID, "1");
-
-        verify(connectionCount).expire(Duration.ofSeconds(60));
-        verify(presenceSet).add("1", 60_000L, TimeUnit.MILLISECONDS);
-        verify(presenceSet, never()).remove(anyString());
-    }
-
-    @Test
-    void refreshPresenceDoesNotReAddPresenceWhenConnectionKeyExpired() {
-        var service = service(2000, 200);
-        when(redissonClient.getAtomicLong("chat:room:room-1:conn:1")).thenReturn(connectionCount);
-        when(connectionCount.expire(Duration.ofSeconds(60))).thenReturn(false);
-
-        service.refreshPresence(ROOM_ID, "1");
-
-        verify(connectionCount).expire(Duration.ofSeconds(60));
-        verify(redissonClient, never()).getSetCache(anyString());
-    }
-
-    @Test
-    void markOnlineRollsBackStateWhenPublishFails() {
-        var service = service(2000, 200);
-        var count = new AtomicLong();
-        when(redissonClient.getAtomicLong("chat:room:room-1:conn:1")).thenReturn(connectionCount);
-        when(redissonClient.<String>getSetCache("chat:room:room-1:presence")).thenReturn(presenceSet);
-        when(redissonClient.getTopic("chat:room:room-1")).thenReturn(topic);
-        when(connectionCount.incrementAndGet()).thenAnswer(invocation -> count.incrementAndGet());
-        when(connectionCount.decrementAndGet()).thenAnswer(invocation -> count.decrementAndGet());
-        when(connectionCount.expire(any(Duration.class))).thenReturn(true);
-        when(connectionCount.delete()).thenReturn(true);
-        when(presenceSet.add(anyString(), anyLong(), any(TimeUnit.class))).thenReturn(true);
-        when(presenceSet.remove(anyString())).thenReturn(true);
-        when(topic.publish(anyString())).thenThrow(new IllegalStateException("publish failed"));
-
-        assertThatThrownBy(() -> service.markOnline(ROOM_ID, "1"))
-                .isInstanceOf(ChatStorageException.class);
-        assertThat(count.get()).isZero();
-        verify(connectionCount).delete();
-        verify(presenceSet).remove("1");
-    }
-
     private ChatService service(int maxContentLength, int historyLimit) {
         var properties = new ChatProperties(
                 new ChatProperties.Redis("redis://localhost:6379"),
@@ -382,6 +263,6 @@ class ChatServiceTest {
                 Duration.ofSeconds(60),
                 Duration.ofSeconds(30)
         );
-        return new ChatService(redissonClient, objectMapper, properties);
+        return new ChatService(redissonClient, objectMapper, properties, chatRoomService);
     }
 }

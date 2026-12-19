@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { DashboardShell } from '../../shared/dashboard-shell/dashboard-shell';
 import { AuthService } from '../../core/auth/auth.service';
 import { ChatSocketService } from '../../core/chat/chat-socket.service';
@@ -21,10 +21,11 @@ import {
   CHAT_MESSAGE_TOO_LONG_MESSAGE,
   CHAT_SEND_FAILED_MESSAGE,
   ChatMessage,
-  DEFAULT_CHAT_ROOM,
+  ConversationResponse,
   ErrorFrame,
   PresenceFrame,
 } from '../../core/chat/chat.models';
+import { PresenceStore } from '../../core/presence/presence.store';
 
 interface MessageView {
   id: string;
@@ -33,10 +34,14 @@ interface MessageView {
   outgoing: boolean;
 }
 
-interface OnlineUserView {
-  id: string;
-  label: string;
-  status: string;
+interface ConversationView {
+  roomId: string;
+  orderCode: string;
+  counterpartName: string;
+  preview: string;
+  time: string;
+  online: boolean;
+  active: boolean;
 }
 
 const NEAR_BOTTOM_THRESHOLD_PX = 80;
@@ -51,7 +56,8 @@ function compareMessages(a: ChatMessage, b: ChatMessage): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-function formatLocalTime(sentAt: string): string {
+function formatLocalTime(sentAt: string | null): string {
+  if (!sentAt) return '';
   const date = new Date(sentAt);
   if (Number.isNaN(date.getTime())) return '';
   const hours = String(date.getHours()).padStart(2, '0');
@@ -68,22 +74,22 @@ function formatLocalTime(sentAt: string): string {
 })
 export class Chat implements OnDestroy {
   private readonly socketService = inject(ChatSocketService);
+  private readonly presenceStore = inject(PresenceStore);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly messagesContainer = viewChild<ElementRef<HTMLDivElement>>('messagesContainer');
 
   private readonly messageMap = new Map<string, ChatMessage>();
-  private readonly onlineUsersSet = new Set<string>();
   private pendingScroll = false;
-  private lastRoom: string | null = null;
+  private lastRouteRoom: string | null | undefined = undefined;
   private lastSentContent: string | null = null;
 
   protected readonly connectionState = this.socketService.connectionState;
   protected readonly roomError = this.socketService.roomError;
-  protected readonly room = signal(DEFAULT_CHAT_ROOM);
+  protected readonly room = signal<string | null>(null);
   protected readonly messages = signal<readonly ChatMessage[]>([]);
-  protected readonly onlineUsers = signal<readonly string[]>([]);
   protected readonly draft = signal('');
   protected readonly composerError = signal<string | null>(null);
 
@@ -102,13 +108,37 @@ export class Chat implements OnDestroy {
     }));
   });
 
-  protected readonly onlineUserViews = computed<readonly OnlineUserView[]>(() => {
-    const currentUserId = this.currentUserId();
-    return this.onlineUsers().map((userId) => ({
-      id: userId,
-      label: `User ${userId}`,
-      status: userId === currentUserId ? 'You' : 'Online',
+  protected readonly conversationViews = computed<readonly ConversationView[]>(() => {
+    const activeRoom = this.room();
+    return this.presenceStore.conversations().map((conversation) => ({
+      roomId: conversation.roomId,
+      orderCode: conversation.orderCode,
+      counterpartName: conversation.counterpart.name,
+      preview: conversation.lastMessagePreview ?? 'No messages yet',
+      time: formatLocalTime(conversation.lastMessageAt),
+      online: this.presenceStore.isOnline(conversation.counterpart.userId),
+      active: conversation.roomId === activeRoom,
     }));
+  });
+
+  protected readonly activeConversation = computed<ConversationResponse | null>(() => {
+    const roomId = this.room();
+    if (!roomId) return null;
+    return (
+      this.presenceStore.conversations().find((conversation) => conversation.roomId === roomId) ??
+      null
+    );
+  });
+
+  protected readonly headerTitle = computed(() => {
+    const conversation = this.activeConversation();
+    if (!conversation) return 'Conversation';
+    return `${conversation.orderCode} · ${conversation.counterpart.name}`;
+  });
+
+  protected readonly counterpartOnline = computed(() => {
+    const conversation = this.activeConversation();
+    return conversation ? this.presenceStore.isOnline(conversation.counterpart.userId) : false;
   });
 
   protected readonly sendDisabled = computed(
@@ -118,7 +148,7 @@ export class Chat implements OnDestroy {
   constructor() {
     this.socketService.onlineUsers$
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((frame) => this.replaceOnlineUsers(frame.userIds));
+      .subscribe((frame) => this.applyRoomOnlineUsers(frame.userIds));
 
     this.socketService.history$
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -136,11 +166,10 @@ export class Chat implements OnDestroy {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((frame) => this.showServerError(frame));
 
+    this.presenceStore.refreshConversations();
+
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      const roomId = params.get('room') ?? DEFAULT_CHAT_ROOM;
-      if (roomId === this.lastRoom) return;
-      this.lastRoom = roomId;
-      this.startRoom(roomId);
+      this.enterRoom(params.get('room'));
     });
 
     afterRenderEffect(() => {
@@ -156,6 +185,10 @@ export class Chat implements OnDestroy {
 
   ngOnDestroy(): void {
     this.socketService.disconnect();
+  }
+
+  protected selectConversation(roomId: string): void {
+    void this.router.navigate(['/chat'], { queryParams: { room: roomId } });
   }
 
   protected onDraftInput(event: Event): void {
@@ -181,17 +214,46 @@ export class Chat implements OnDestroy {
     this.composerError.set(null);
   }
 
-  private startRoom(roomId: string): void {
+  private enterRoom(roomId: string | null): void {
+    if (this.lastRouteRoom === roomId) return;
+    this.lastRouteRoom = roomId;
+    this.startRoom(roomId);
+  }
+
+  private startRoom(roomId: string | null): void {
     this.room.set(roomId);
     this.messageMap.clear();
     this.messages.set([]);
-    this.onlineUsersSet.clear();
-    this.onlineUsers.set([]);
     this.draft.set('');
     this.composerError.set(null);
     this.lastSentContent = null;
     this.pendingScroll = false;
+
+    if (roomId === null) {
+      this.socketService.disconnect();
+      return;
+    }
     this.socketService.connect(roomId);
+    if (!this.activeConversation() && !this.presenceStore.loading()) {
+      this.presenceStore.refreshConversations();
+    }
+  }
+
+  private applyRoomOnlineUsers(userIds: readonly string[]): void {
+    const online = new Set(userIds);
+    const participants = new Set<string>();
+    const currentUser = this.auth.user();
+    if (currentUser) participants.add(String(currentUser.id));
+    const counterpart = this.activeConversation()?.counterpart;
+    if (counterpart) participants.add(String(counterpart.userId));
+
+    for (const participant of participants) {
+      this.presenceStore.applyPresence(online.has(participant) ? 'ONLINE' : 'OFFLINE', participant);
+    }
+  }
+
+  private applyPresence(frame: PresenceFrame): void {
+    this.presenceStore.applyPresence(frame.event, frame.userId);
   }
 
   private upsertMessages(incoming: readonly ChatMessage[]): void {
@@ -216,29 +278,6 @@ export class Chat implements OnDestroy {
     if (!changed) return;
     if (nearBottom) this.pendingScroll = true;
     this.messages.set(Array.from(this.messageMap.values()).sort(compareMessages));
-  }
-
-  private replaceOnlineUsers(userIds: readonly string[]): void {
-    this.onlineUsersSet.clear();
-    for (const userId of userIds) this.onlineUsersSet.add(userId);
-    this.syncOnlineUsers();
-  }
-
-  private applyPresence(frame: PresenceFrame): void {
-    if (frame.event === 'ONLINE') {
-      this.onlineUsersSet.add(frame.userId);
-    } else {
-      this.onlineUsersSet.delete(frame.userId);
-    }
-    this.syncOnlineUsers();
-  }
-
-  private syncOnlineUsers(): void {
-    this.onlineUsers.set(
-      Array.from(this.onlineUsersSet).sort((a, b) =>
-        a.localeCompare(b, undefined, { numeric: true }),
-      ),
-    );
   }
 
   private showServerError(frame: ErrorFrame): void {

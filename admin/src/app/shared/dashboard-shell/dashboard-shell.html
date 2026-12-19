@@ -27,6 +27,14 @@
         </ul>
       </details>
     </li>
+    <li class="divider">
+      <a routerLink="/chat" [class.active]="active() === 'chat'" [attr.aria-current]="active() === 'chat' ? 'page' : null">
+        <i class="fa-solid fa-comments" aria-hidden="true"></i> Chat
+        @if (onlineCounterpartCount() > 0) {
+          <span class="menu-badge" [attr.aria-label]="chatBadgeLabel(onlineCounterpartCount())">{{ onlineCounterpartCount() }}</span>
+        }
+      </a>
+    </li>
   </ul>
 </aside>
 <div class="main">

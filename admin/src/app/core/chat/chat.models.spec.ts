@@ -1,4 +1,5 @@
 import {
+  CHAT_ROOM_UNAVAILABLE_MESSAGE,
   ChatMessage,
   ErrorFrame,
   HistoryFrame,
@@ -18,15 +19,19 @@ import {
 
 const message: ChatMessage = {
   id: 'm1',
-  roomId: 'general',
+  roomId: 'o42a1d3',
   senderId: '2',
   content: 'Hello',
   sentAt: '2026-12-18T14:03:22.123Z',
 };
 
 describe('chat models', () => {
+  it('exposes the room unavailable message', () => {
+    expect(CHAT_ROOM_UNAVAILABLE_MESSAGE).toBe('Chat room is no longer available');
+  });
+
   describe('isValidChatRoomId', () => {
-    it.each(['general', 'dispatch_1', 'room-name', 'A'.repeat(64)])(
+    it.each(['o42a1d3', 'dispatch_1', 'room-name', 'A'.repeat(64)])(
       'accepts valid room id %s',
       (roomId) => {
         expect(isValidChatRoomId(roomId)).toBe(true);

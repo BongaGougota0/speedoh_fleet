@@ -1,5 +1,6 @@
 package za.co.speedoh.repository;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -48,4 +49,18 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByIdAndRoleIdAndModelType(@Param("userId") Long userId,
                                                  @Param("roleId") Long roleId,
                                                  @Param("modelType") String modelType);
+
+    @Query("""
+            select u from User u
+            where u.active = true
+              and u.deletedAt is null
+              and u.id in (
+                  select mhr.modelId from ModelHasRole mhr
+                  where mhr.roleId = :roleId and mhr.modelType = :modelType
+              )
+            order by u.id asc
+            """)
+    List<User> findActiveByRoleIdAndModelType(@Param("roleId") Long roleId,
+                                              @Param("modelType") String modelType,
+                                              Pageable pageable);
 }

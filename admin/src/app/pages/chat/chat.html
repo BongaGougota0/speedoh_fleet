@@ -1,96 +1,122 @@
-<app-dashboard-shell active="orders">
+<app-dashboard-shell active="chat">
   <div class="toolbar">
     <h2>Chat</h2>
   </div>
 
   <div class="card chat-shell">
-    <aside class="conversation-panel" aria-label="Online users">
+    <aside class="conversation-panel" aria-label="Conversations">
       <div class="panel-heading">
-        <span>Room</span>
-        <h3>{{ room() }}</h3>
+        <span>Private chats</span>
+        <h3>Conversations</h3>
       </div>
-      @if (onlineUserViews().length > 0) {
+      @if (conversationViews().length > 0) {
         <ul class="conversation-list">
-          @for (user of onlineUserViews(); track user.id) {
-            <li class="conversation-item">
-              <span class="conversation-avatar" aria-hidden="true">
-                <i class="fa-solid fa-user"></i>
-              </span>
-              <span class="conversation-body">
-                <span class="conversation-top">
-                  <strong>{{ user.label }}</strong>
+          @for (conversation of conversationViews(); track conversation.roomId) {
+            <li>
+              <button
+                type="button"
+                class="conversation-item"
+                [class.active]="conversation.active"
+                [attr.aria-current]="conversation.active ? 'true' : null"
+                (click)="selectConversation(conversation.roomId)"
+              >
+                <span class="conversation-avatar" aria-hidden="true">
+                  <i class="fa-solid fa-user"></i>
+                  @if (conversation.online) {
+                    <span class="online-dot avatar-dot"></span>
+                  }
                 </span>
-                <span class="conversation-snippet">{{ user.status }}</span>
-              </span>
+                <span class="conversation-body">
+                  <span class="conversation-top">
+                    <strong>{{ conversation.orderCode }} · {{ conversation.counterpartName }}</strong>
+                    <span class="conversation-time">{{ conversation.time }}</span>
+                  </span>
+                  <span class="conversation-snippet">{{ conversation.preview }}</span>
+                </span>
+              </button>
             </li>
           }
         </ul>
       } @else {
-        <p class="empty">No users online</p>
+        <p class="empty">No conversations yet.</p>
       }
     </aside>
 
-    <section class="thread-panel" aria-label="Conversation thread">
-      <header class="thread-header">
-        <div class="thread-title">
-          <strong>Room {{ room() }}</strong>
-          <span
-            class="connection-state"
-            role="status"
-            aria-live="polite"
-            [attr.data-state]="connectionState()"
-          >
-            {{ connectionState() }}
-          </span>
+    @if (room() === null) {
+      <section class="thread-panel no-room" aria-label="Conversation thread">
+        <div class="empty">
+          <i class="fa-solid fa-comments" aria-hidden="true"></i>
+          <p>Select a conversation to start chatting.</p>
         </div>
-        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-      </header>
-
-      <div
-        #messagesContainer
-        class="thread-messages"
-        role="log"
-        aria-live="polite"
-        aria-label="Messages"
-      >
-        @for (message of messageViews(); track message.id) {
-          <div
-            class="message"
-            [class.incoming]="!message.outgoing"
-            [class.outgoing]="message.outgoing"
-          >
-            <p class="message-bubble">{{ message.content }}</p>
-            <small class="message-time">{{ message.time }}</small>
+      </section>
+    } @else {
+      <section class="thread-panel" aria-label="Conversation thread">
+        <header class="thread-header">
+          <div class="thread-title">
+            <strong>{{ headerTitle() }}</strong>
+            <span class="thread-meta">
+              @if (counterpartOnline()) {
+                <span class="online-dot" role="img" aria-label="Online"></span>
+              }
+              <span
+                class="connection-state"
+                role="status"
+                aria-live="polite"
+                [attr.data-state]="connectionState()"
+              >
+                {{ connectionState() }}
+              </span>
+            </span>
           </div>
-        }
-      </div>
+          <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+        </header>
 
-      <div class="composer-area">
-        @if (roomError(); as roomError) {
-          <p class="field-error composer-error" role="alert">{{ roomError }}</p>
-        }
-        @if (composerError(); as composerError) {
-          <p class="field-error composer-error" role="alert">{{ composerError }}</p>
-        }
-        <form class="composer" (submit)="onSubmit($event)">
-          <input
-            class="control"
-            type="text"
-            placeholder="Type a message…"
-            aria-label="Message"
-            [value]="draft()"
-            (input)="onDraftInput($event)"
-          />
-          <button
-            type="submit"
-            class="btn btn-primary btn-sm"
-            [disabled]="sendDisabled()"
-            aria-label="Send message"
-          >
-            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send
-          </button>
-        </form>
-      </div>
-    </section>
+        <div
+          #messagesContainer
+          class="thread-messages"
+          role="log"
+          aria-live="polite"
+          aria-label="Messages"
+        >
+          @for (message of messageViews(); track message.id) {
+            <div
+              class="message"
+              [class.incoming]="!message.outgoing"
+              [class.outgoing]="message.outgoing"
+            >
+              <p class="message-bubble">{{ message.content }}</p>
+              <small class="message-time">{{ message.time }}</small>
+            </div>
+          }
+        </div>
+
+        <div class="composer-area">
+          @if (roomError(); as roomError) {
+            <p class="field-error composer-error" role="alert">{{ roomError }}</p>
+          }
+          @if (composerError(); as composerError) {
+            <p class="field-error composer-error" role="alert">{{ composerError }}</p>
+          }
+          <form class="composer" (submit)="onSubmit($event)">
+            <input
+              class="control"
+              type="text"
+              placeholder="Type a message…"
+              aria-label="Message"
+              [value]="draft()"
+              (input)="onDraftInput($event)"
+            />
+            <button
+              type="submit"
+              class="btn btn-primary btn-sm"
+              [disabled]="sendDisabled()"
+              aria-label="Send message"
+            >
+              <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send
+            </button>
+          </form>
+        </div>
+      </section>
+    }
   </div>
 </app-dashboard-shell>

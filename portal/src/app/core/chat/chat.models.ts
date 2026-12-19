@@ -1,7 +1,40 @@
 export const CHAT_ROOM_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
-export const DEFAULT_CHAT_ROOM = 'general';
 export const MAX_CHAT_CONTENT_LENGTH = 2_000;
 export const CHAT_CONTENT_TOO_LONG_MESSAGE = 'Message exceeds 2000 characters';
+
+export type ChatRole = 'admin' | 'driver';
+
+export interface ChatCounterpart {
+  userId: number;
+  name: string;
+  role: ChatRole;
+}
+
+export interface ChatRoomResponse {
+  roomId: string;
+  orderId: number;
+  orderCode: string;
+  counterpart: ChatCounterpart;
+  counterpartOnline: boolean;
+  createdAt: string;
+}
+
+export interface ConversationResponse {
+  roomId: string;
+  orderId: number;
+  orderCode: string;
+  orderStatus: string;
+  deliveryStatus: string;
+  counterpart: ChatCounterpart;
+  lastMessagePreview: string | null;
+  lastMessageAt: string | null;
+  counterpartOnline: boolean;
+  createdAt: string;
+}
+
+export interface CreateChatRoomRequest {
+  orderId: number;
+}
 
 export interface ChatMessage {
   id: string;

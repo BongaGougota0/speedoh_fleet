@@ -6,6 +6,8 @@ export interface OrderResponse {
   total: number;
   paymentMethodName: string | null;
   createdAt: string | null;
+  driverId: number | null;
+  driverName: string | null;
 }
 
 export type OrderStatus = 'pending' | 'request' | 'review' | 'failed' | 'successful' | 'cancelled';

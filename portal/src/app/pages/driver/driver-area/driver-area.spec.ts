@@ -9,6 +9,9 @@ import { environment } from '../../../../environments/environment';
 import { AUTH_TOKEN_STORAGE_KEY } from '../../../core/auth/auth.models';
 import { AuthService } from '../../../core/auth/auth.service';
 import { authInterceptor } from '../../../core/auth/auth.interceptor';
+import { ConversationResponse } from '../../../core/chat/chat.models';
+import { PresenceSocketService } from '../../../core/presence/presence-socket.service';
+import { PresenceStore } from '../../../core/presence/presence.store';
 import {
   BROADCAST_INTERVAL_MS,
   DriverArea,
@@ -30,6 +33,60 @@ vi.mock('sweetalert2', () => {
 });
 
 const LOCATION_URL = `${environment.apiBaseUrl}/api/driver/location`;
+const PRESENCE_TICKETS_URL = `${environment.apiBaseUrl}/api/presence/tickets`;
+const CONVERSATIONS_URL = `${environment.apiBaseUrl}/api/chat/conversations`;
+const WS_BASE = environment.apiBaseUrl.replace(/^http/, 'ws');
+
+class FakeWebSocket {
+  static instances: FakeWebSocket[] = [];
+
+  readonly url: string;
+  readyState = 0;
+  onopen: ((event: Event) => void) | null = null;
+  onmessage: ((event: MessageEvent<string>) => void) | null = null;
+  onerror: ((event: Event) => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
+  readonly send = vi.fn((_data: string): void => undefined);
+  readonly close = vi.fn((code?: number, _reason?: string): void => {
+    this.readyState = 3;
+  });
+
+  constructor(url: string) {
+    this.url = url;
+    FakeWebSocket.instances.push(this);
+  }
+
+  static last(): FakeWebSocket {
+    const socket = FakeWebSocket.instances.at(-1);
+    if (!socket) throw new Error('No WebSocket was created');
+    return socket;
+  }
+
+  emitOpen(): void {
+    this.readyState = 1;
+    this.onopen?.(new Event('open'));
+  }
+
+  emitMessage(raw: string): void {
+    this.onmessage?.({ data: raw } as MessageEvent<string>);
+  }
+}
+
+function conversation(overrides: Partial<ConversationResponse> = {}): ConversationResponse {
+  return {
+    roomId: 'o42a1d3',
+    orderId: 42,
+    orderCode: 'SH0042',
+    orderStatus: 'pending',
+    deliveryStatus: 'pending',
+    counterpart: { userId: 1, name: 'Anele Dlamini', role: 'admin' },
+    lastMessagePreview: 'On my way',
+    lastMessageAt: '2026-12-18T10:00:00.000Z',
+    counterpartOnline: true,
+    createdAt: '2026-12-18T09:00:00.000Z',
+    ...overrides,
+  };
+}
 
 @Component({
   selector: 'app-test-driver-child',
@@ -94,7 +151,7 @@ function geoError(code: number): GeolocationPositionError {
 }
 
 describe('DriverArea', () => {
-  let fixture: ComponentFixture<DriverArea> | undefined;
+  let fixture: ComponentFixture<unknown> | undefined;
   let root: HTMLElement;
   let httpMock: HttpTestingController;
   let navigate: ReturnType<typeof vi.spyOn>;
@@ -110,6 +167,8 @@ describe('DriverArea', () => {
     vi.clearAllMocks();
     localStorage.clear();
     sessionStorage.clear();
+    FakeWebSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeWebSocket);
     originalGeolocation = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
     watchSuccess = undefined;
     watchError = undefined;
@@ -138,6 +197,8 @@ describe('DriverArea', () => {
       vi.clearAllTimers();
       vi.useRealTimers();
     }
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     localStorage.clear();
     sessionStorage.clear();
     if (originalGeolocation) {
@@ -189,6 +250,14 @@ describe('DriverArea', () => {
   const initialPut = () =>
     httpMock.expectOne((request) => request.method === 'PUT' && request.url === LOCATION_URL);
 
+  const presenceTicketRequest = () =>
+    httpMock.expectOne(
+      (request) => request.method === 'POST' && request.url === PRESENCE_TICKETS_URL,
+    );
+
+  const conversationsRequest = () =>
+    httpMock.expectOne((request) => request.method === 'GET' && request.url === CONVERSATIONS_URL);
+
   const driverRequests = (request: { url: string }) =>
     request.url.startsWith(`${environment.apiBaseUrl}/api/driver`);
 
@@ -236,6 +305,9 @@ describe('DriverArea', () => {
     );
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith(['/login']);
+    expect(TestBed.inject(PresenceSocketService).connectionState()).toBe('offline');
+    expect(TestBed.inject(PresenceStore).conversations()).toEqual([]);
+    expect(FakeWebSocket.instances).toHaveLength(0);
     expect(clearWatch).not.toHaveBeenCalled();
     httpMock.expectNone(driverRequests);
   });
@@ -263,6 +335,9 @@ describe('DriverArea', () => {
     );
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith(['/login']);
+    expect(TestBed.inject(PresenceSocketService).connectionState()).toBe('offline');
+    expect(TestBed.inject(PresenceStore).conversations()).toEqual([]);
+    expect(FakeWebSocket.instances).toHaveLength(0);
     httpMock.expectNone(driverRequests);
   });
 
@@ -378,6 +453,9 @@ describe('DriverArea', () => {
     expect(navigate).toHaveBeenCalledWith(['/login']);
     expect(root.querySelector('app-portal-shell')).toBeNull();
     expect(root.querySelector('.location-gate')?.textContent).toContain('Location access required');
+    expect(TestBed.inject(PresenceSocketService).connectionState()).toBe('offline');
+    expect(TestBed.inject(PresenceStore).conversations()).toEqual([]);
+    expect(FakeWebSocket.instances).toHaveLength(0);
 
     vi.advanceTimersByTime(BROADCAST_INTERVAL_MS);
     httpMock.expectNone((request) => request.method === 'PUT');
@@ -429,6 +507,7 @@ describe('DriverArea', () => {
     navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const router = TestBed.inject(Router);
     const hostFixture = TestBed.createComponent(TestDriverHost);
+    fixture = hostFixture;
     hostFixture.detectChanges();
 
     await router.navigateByUrl('/driver/deliveries');
@@ -444,6 +523,15 @@ describe('DriverArea', () => {
     expect(initial.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
     initial.flush({});
 
+    presenceTicketRequest().flush({ ticket: 'presence-ticket-1', expiresInSeconds: 30 });
+    const socket = FakeWebSocket.last();
+    expect(socket.url).toBe(`${WS_BASE}/presence?ticket=presence-ticket-1`);
+    socket.emitOpen();
+    conversationsRequest().flush([conversation()]);
+    const presenceService = TestBed.inject(PresenceSocketService);
+    const presenceStore = TestBed.inject(PresenceStore);
+    expect(presenceService.connectionState()).toBe('connected');
+
     watchSuccess?.(position(-33.5, 151.5));
     await router.navigateByUrl('/driver/chat');
     hostFixture.detectChanges();
@@ -456,11 +544,86 @@ describe('DriverArea', () => {
     expect(getCurrentPosition).toHaveBeenCalledTimes(1);
     expect(watchPosition).toHaveBeenCalledTimes(1);
     expect(clearWatch).not.toHaveBeenCalled();
+    expect(presenceService.connectionState()).toBe('connected');
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(presenceStore.conversations()).toHaveLength(1);
+    httpMock.expectNone(PRESENCE_TICKETS_URL);
 
     vi.advanceTimersByTime(BROADCAST_INTERVAL_MS);
     const broadcast = initialPut();
     expect(broadcast.request.body).toEqual({ latitude: -33.5, longitude: 151.5 });
     broadcast.flush({});
+  });
+
+  it('starts the presence socket and loads conversations on init', async () => {
+    const token = seedToken();
+    succeedWith();
+    await createArea();
+
+    const ticketRequest = presenceTicketRequest();
+    expect(ticketRequest.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    ticketRequest.flush({ ticket: 'presence-ticket-1', expiresInSeconds: 30 });
+    const socket = FakeWebSocket.last();
+    expect(socket.url).toBe(`${WS_BASE}/presence?ticket=presence-ticket-1`);
+    socket.emitOpen();
+
+    const conversationRequest = conversationsRequest();
+    expect(conversationRequest.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    conversationRequest.flush([conversation()]);
+    initialPut().flush({});
+
+    expect(TestBed.inject(PresenceSocketService).connectionState()).toBe('connected');
+    expect(TestBed.inject(PresenceStore).conversations()).toHaveLength(1);
+    expect(TestBed.inject(PresenceStore).conversationsLoading()).toBe(false);
+  });
+
+  it('stops presence and clears conversations and online users on destroy', async () => {
+    vi.useFakeTimers();
+    seedToken();
+    succeedWith();
+    await createArea();
+
+    presenceTicketRequest().flush({ ticket: 'presence-ticket-1', expiresInSeconds: 30 });
+    const socket = FakeWebSocket.last();
+    socket.emitOpen();
+    conversationsRequest().flush([conversation()]);
+    initialPut().flush({});
+    socket.emitMessage(JSON.stringify({ type: 'ONLINE_USERS', userIds: ['7', '9'] }));
+    const socketService = TestBed.inject(PresenceSocketService);
+    const store = TestBed.inject(PresenceStore);
+    expect(store.onlineUserIds()).toEqual(['7', '9']);
+
+    fixture?.destroy();
+    fixture = undefined;
+
+    expect(socket.close).toHaveBeenCalledWith(1_000);
+    expect(socketService.connectionState()).toBe('offline');
+    expect(store.conversations()).toEqual([]);
+    expect(store.onlineUserIds()).toEqual([]);
+  });
+
+  it('stops presence and clears the store when the auth token clears', async () => {
+    seedToken();
+    succeedWith();
+    await createArea();
+
+    presenceTicketRequest().flush({ ticket: 'presence-ticket-1', expiresInSeconds: 30 });
+    const socket = FakeWebSocket.last();
+    socket.emitOpen();
+    conversationsRequest().flush([conversation()]);
+    initialPut().flush({});
+    socket.emitMessage(JSON.stringify({ type: 'ONLINE_USERS', userIds: ['7', '9'] }));
+    const socketService = TestBed.inject(PresenceSocketService);
+    const store = TestBed.inject(PresenceStore);
+
+    TestBed.inject(AuthService).logout();
+    fixture?.detectChanges();
+    await fixture?.whenStable();
+
+    expect(socket.close).toHaveBeenCalledWith(1_000);
+    expect(socketService.connectionState()).toBe('offline');
+    expect(store.conversations()).toEqual([]);
+    expect(store.onlineUserIds()).toEqual([]);
   });
 
   it('clears the watch and broadcast interval on destroy without deleting the location', async () => {

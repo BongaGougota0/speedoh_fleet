@@ -26,12 +26,6 @@
   font-size: 12px;
 }
 
-.conversation-panel-header strong {
-  overflow-wrap: anywhere;
-  color: var(--text);
-  font-size: 14px;
-}
-
 .conversation-list {
   display: grid;
 }
@@ -52,14 +46,23 @@
   border-bottom: 1px solid var(--line);
   background: transparent;
   text-align: left;
-  cursor: default;
+  cursor: pointer;
+}
+
+.conversation-item:hover {
+  background: var(--bg);
 }
 
 .conversation-item.active {
   background: var(--tint);
 }
 
+.conversation-item.active:hover {
+  background: var(--tint);
+}
+
 .conversation-avatar {
+  position: relative;
   display: grid;
   place-items: center;
   flex: 0 0 40px;
@@ -69,6 +72,12 @@
   background: var(--navy);
   color: var(--accent-soft);
   font-size: 16px;
+}
+
+.avatar-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
 }
 
 .conversation-body {
@@ -127,7 +136,13 @@
   gap: 2px;
 }
 
-.thread-title span {
+.thread-title strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.connection-state {
   color: var(--muted);
   font-size: 12px;
 }
@@ -138,6 +153,21 @@
 
 .thread-header > i {
   color: var(--muted);
+}
+
+.thread-empty {
+  grid-row: 1 / -1;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 12px;
+  padding: 32px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.thread-empty i {
+  font-size: 32px;
 }
 
 .thread-messages {

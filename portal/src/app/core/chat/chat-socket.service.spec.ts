@@ -42,6 +42,7 @@ vi.mock('sweetalert2', () => {
 
 const TICKETS_URL = `${environment.apiBaseUrl}/api/chat/tickets`;
 const WS_BASE = environment.apiBaseUrl.replace(/^http/, 'ws');
+const ROOM_ID = 'o42a1d3';
 
 class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
@@ -113,7 +114,7 @@ function makeToken(): string {
   return `${header}.${payload}.signature`;
 }
 
-function ticket(roomId = 'general', value = 'ticket-1'): TicketResponse {
+function ticket(roomId = ROOM_ID, value = 'ticket-1'): TicketResponse {
   return { ticket: value, roomId, expiresInSeconds: 30 };
 }
 
@@ -170,8 +171,8 @@ describe('ChatSocketService', () => {
   });
 
   it('builds the contract WebSocket URL from environment.apiBaseUrl with encoded params', () => {
-    expect(buildChatSocketUrl('general', 'ticket-1')).toBe(
-      `${WS_BASE}/chat?room=general&ticket=ticket-1`,
+    expect(buildChatSocketUrl(ROOM_ID, 'ticket-1')).toBe(
+      `${WS_BASE}/chat?room=${ROOM_ID}&ticket=ticket-1`,
     );
     expect(buildChatSocketUrl('dispatch_1', 'a/b+c=')).toBe(
       `${WS_BASE}/chat?room=dispatch_1&ticket=a%2Fb%2Bc%3D`,
@@ -181,19 +182,19 @@ describe('ChatSocketService', () => {
   it('fetches a ticket with auth and opens the WebSocket for the room', () => {
     expect(service.connectionState()).toBe('offline');
 
-    service.connect('general');
+    service.connect(ROOM_ID);
     expect(service.connectionState()).toBe('connecting');
 
     const request = expectTicketRequest(httpMock);
-    expect(request.request.body).toEqual({ roomId: 'general' });
+    expect(request.request.body).toEqual({ roomId: ROOM_ID });
     expect(request.request.headers.get('Authorization')).toBe(
       `Bearer ${localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)}`,
     );
-    request.flush(ticket('general', 'ticket-1'));
+    request.flush(ticket(ROOM_ID, 'ticket-1'));
 
     expect(FakeWebSocket.instances).toHaveLength(1);
     const socket = FakeWebSocket.last();
-    expect(socket.url).toBe(`${WS_BASE}/chat?room=general&ticket=ticket-1`);
+    expect(socket.url).toBe(`${WS_BASE}/chat?room=${ROOM_ID}&ticket=ticket-1`);
     expect(service.connectionState()).toBe('connecting');
 
     socket.emitOpen();
@@ -223,21 +224,21 @@ describe('ChatSocketService', () => {
   it('parses every server frame type and emits typed frames in order', () => {
     const received: ServerFrame[] = [];
     const subscription = service.frames$.subscribe((frame) => received.push(frame));
-    service.connect('general');
+    service.connect(ROOM_ID);
     expectTicketRequest(httpMock).flush(ticket());
     const socket = FakeWebSocket.last();
     socket.emitOpen();
 
     const historyMessage: ChatMessage = {
       id: 'm1',
-      roomId: 'general',
+      roomId: ROOM_ID,
       senderId: '9',
       content: 'First reply',
       sentAt: '2026-12-18T10:00:00.000Z',
     };
     const liveMessage: ChatMessage = {
       id: 'm2',
-      roomId: 'general',
+      roomId: ROOM_ID,
       senderId: '7',
       content: 'Live reply',
       sentAt: '2026-12-18T10:01:00.000Z',
@@ -265,7 +266,7 @@ describe('ChatSocketService', () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
     const received: ServerFrame[] = [];
     const subscription = service.frames$.subscribe((frame) => received.push(frame));
-    service.connect('general');
+    service.connect(ROOM_ID);
     expectTicketRequest(httpMock).flush(ticket());
     const socket = FakeWebSocket.last();
     socket.emitOpen();
@@ -283,8 +284,32 @@ describe('ChatSocketService', () => {
     subscription.unsubscribe();
   });
 
+  it('emits ERROR 4004 room-unavailable frames and keeps the socket open', () => {
+    const received: ServerFrame[] = [];
+    const subscription = service.frames$.subscribe((frame) => received.push(frame));
+    service.connect(ROOM_ID);
+    expectTicketRequest(httpMock).flush(ticket());
+    const socket = FakeWebSocket.last();
+    socket.emitOpen();
+
+    socket.emitMessage(
+      JSON.stringify({
+        type: 'ERROR',
+        code: '4004',
+        message: 'Chat room is no longer available',
+      }),
+    );
+
+    expect(received).toEqual([
+      { type: 'ERROR', code: '4004', message: 'Chat room is no longer available' },
+    ]);
+    expect(service.connectionState()).toBe('connected');
+    expect(socket.close).not.toHaveBeenCalled();
+    subscription.unsubscribe();
+  });
+
   it('sends client MESSAGE frames only while open and rejects invalid content', () => {
-    service.connect('general');
+    service.connect(ROOM_ID);
     expectTicketRequest(httpMock).flush(ticket());
     const socket = FakeWebSocket.last();
 
@@ -302,7 +327,7 @@ describe('ChatSocketService', () => {
 
   it('sends PING every 30 seconds while connected and stops on close', () => {
     vi.useFakeTimers();
-    service.connect('general');
+    service.connect(ROOM_ID);
     expectTicketRequest(httpMock).flush(ticket());
     const socket = FakeWebSocket.last();
     socket.emitOpen();
@@ -338,7 +363,7 @@ describe('ChatSocketService', () => {
   it('backs off exponentially on repeated failures and goes offline after 5 attempts', () => {
     vi.useFakeTimers();
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
-    service.connect('general');
+    service.connect(ROOM_ID);
     expect(service.connectionState()).toBe('connecting');
 
     failTicket(expectTicketRequest(httpMock));
@@ -375,13 +400,13 @@ describe('ChatSocketService', () => {
   it('requests a fresh ticket on retry and resets attempts after a successful open', () => {
     vi.useFakeTimers();
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
-    service.connect('general');
+    service.connect(ROOM_ID);
 
     failTicket(expectTicketRequest(httpMock));
     expect(service.connectionState()).toBe('reconnecting');
     vi.advanceTimersByTime(RECONNECT_BASE_DELAY_MS);
 
-    expectTicketRequest(httpMock).flush(ticket('general', 'ticket-2'));
+    expectTicketRequest(httpMock).flush(ticket(ROOM_ID, 'ticket-2'));
     const firstSocket = FakeWebSocket.last();
     expect(firstSocket.url).toContain('ticket=ticket-2');
     firstSocket.emitOpen();
@@ -392,7 +417,7 @@ describe('ChatSocketService', () => {
     vi.advanceTimersByTime(RECONNECT_BASE_DELAY_MS - 1);
     httpMock.expectNone(TICKETS_URL);
     vi.advanceTimersByTime(1);
-    expectTicketRequest(httpMock).flush(ticket('general', 'ticket-3'));
+    expectTicketRequest(httpMock).flush(ticket(ROOM_ID, 'ticket-3'));
 
     expect(FakeWebSocket.instances).toHaveLength(2);
     expect(FakeWebSocket.last().url).toContain('ticket=ticket-3');
@@ -400,7 +425,7 @@ describe('ChatSocketService', () => {
 
   it('stops reconnecting on HTTP 401 from the ticket endpoint', () => {
     vi.useFakeTimers();
-    service.connect('general');
+    service.connect(ROOM_ID);
     failTicket(expectTicketRequest(httpMock), 401);
 
     expect(service.connectionState()).toBe('offline');
@@ -412,9 +437,28 @@ describe('ChatSocketService', () => {
     expect(FakeWebSocket.instances).toHaveLength(0);
   });
 
+  it.each([403, 404])(
+    'shows the room error and does not reconnect on HTTP %i from the ticket endpoint',
+    (status) => {
+      vi.useFakeTimers();
+      service.connect(ROOM_ID);
+      expectTicketRequest(httpMock).flush(
+        { title: status === 403 ? 'Forbidden' : 'Not Found', status, detail: 'Access denied' },
+        { status, statusText: status === 403 ? 'Forbidden' : 'Not Found' },
+      );
+
+      expect(service.connectionState()).toBe('error');
+      expect(TestBed.inject(AuthService).token()).not.toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(60_000);
+      httpMock.expectNone(TICKETS_URL);
+      expect(FakeWebSocket.instances).toHaveLength(0);
+    },
+  );
+
   it('does not reconnect on close code 1000', () => {
     vi.useFakeTimers();
-    service.connect('general');
+    service.connect(ROOM_ID);
     expectTicketRequest(httpMock).flush(ticket());
     const socket = FakeWebSocket.last();
     socket.emitOpen();
@@ -430,7 +474,7 @@ describe('ChatSocketService', () => {
 
   it('logs out and routes to login without reconnecting on close code 4001', () => {
     vi.useFakeTimers();
-    service.connect('general');
+    service.connect(ROOM_ID);
     expectTicketRequest(httpMock).flush(ticket());
     const socket = FakeWebSocket.last();
     socket.emitOpen();
@@ -449,7 +493,7 @@ describe('ChatSocketService', () => {
 
   it('shows the room error and does not reconnect on close code 4002', () => {
     vi.useFakeTimers();
-    service.connect('general');
+    service.connect(ROOM_ID);
     expectTicketRequest(httpMock).flush(ticket());
     const socket = FakeWebSocket.last();
     socket.emitOpen();
@@ -469,7 +513,7 @@ describe('ChatSocketService', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const received: ServerFrame[] = [];
     const subscription = service.frames$.subscribe((frame) => received.push(frame));
-    service.connect('general');
+    service.connect(ROOM_ID);
     expectTicketRequest(httpMock).flush(ticket());
     const socket = FakeWebSocket.last();
     socket.emitOpen();
@@ -481,7 +525,7 @@ describe('ChatSocketService', () => {
     ]);
     expect(service.connectionState()).toBe('reconnecting');
     vi.advanceTimersByTime(RECONNECT_BASE_DELAY_MS);
-    expectTicketRequest(httpMock).flush(ticket('general', 'ticket-2'));
+    expectTicketRequest(httpMock).flush(ticket(ROOM_ID, 'ticket-2'));
     expect(FakeWebSocket.instances).toHaveLength(2);
     subscription.unsubscribe();
   });
@@ -490,7 +534,7 @@ describe('ChatSocketService', () => {
     vi.useFakeTimers();
     const completed = vi.fn();
     service.frames$.subscribe({ complete: completed });
-    service.connect('general');
+    service.connect(ROOM_ID);
     expectTicketRequest(httpMock).flush(ticket());
     const socket = FakeWebSocket.last();
     socket.emitOpen();
@@ -509,7 +553,7 @@ describe('ChatSocketService', () => {
 
   it('cancels a pending ticket request and reconnect timer on disconnect', () => {
     vi.useFakeTimers();
-    service.connect('general');
+    service.connect(ROOM_ID);
     const request = expectTicketRequest(httpMock);
     service.disconnect();
     expect(service.connectionState()).toBe('offline');
@@ -518,7 +562,7 @@ describe('ChatSocketService', () => {
     httpMock.expectNone(TICKETS_URL);
     expect(FakeWebSocket.instances).toHaveLength(0);
 
-    service.connect('general');
+    service.connect(ROOM_ID);
     failTicket(expectTicketRequest(httpMock));
     expect(service.connectionState()).toBe('reconnecting');
     service.disconnect();

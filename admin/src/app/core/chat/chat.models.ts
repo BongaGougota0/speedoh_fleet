@@ -1,4 +1,3 @@
-export const DEFAULT_CHAT_ROOM = 'general';
 export const CHAT_ROOM_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 export const CHAT_MAX_MESSAGE_LENGTH = 2000;
 export const CHAT_HEARTBEAT_INTERVAL_MS = 30_000;
@@ -7,6 +6,7 @@ export const CHAT_RECONNECT_MAX_DELAY_MS = 30_000;
 export const CHAT_RECONNECT_JITTER = 0.2;
 export const CHAT_MAX_RECONNECT_ATTEMPTS = 5;
 export const CHAT_INVALID_ROOM_MESSAGE = 'Invalid or missing room.';
+export const CHAT_ROOM_UNAVAILABLE_MESSAGE = 'Chat room is no longer available';
 export const CHAT_MESSAGE_TOO_LONG_MESSAGE = 'Message exceeds 2000 characters';
 export const CHAT_SEND_FAILED_MESSAGE = 'Message could not be sent';
 
@@ -28,6 +28,38 @@ export interface ChatTicketResponse {
   ticket: string;
   roomId: string;
   expiresInSeconds: number;
+}
+
+export interface ChatCounterpart {
+  userId: number;
+  name: string;
+  role: 'admin' | 'driver';
+}
+
+export interface ChatRoomResponse {
+  roomId: string;
+  orderId: number;
+  orderCode: string;
+  counterpart: ChatCounterpart;
+  counterpartOnline: boolean;
+  createdAt: string;
+}
+
+export interface ConversationResponse {
+  roomId: string;
+  orderId: number;
+  orderCode: string;
+  orderStatus: string;
+  deliveryStatus: string;
+  counterpart: ChatCounterpart;
+  lastMessagePreview: string | null;
+  lastMessageAt: string | null;
+  counterpartOnline: boolean;
+  createdAt: string;
+}
+
+export interface CreateChatRoomRequest {
+  orderId: number;
 }
 
 export interface ClientMessageFrame {

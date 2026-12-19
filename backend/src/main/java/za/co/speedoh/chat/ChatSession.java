@@ -24,7 +24,6 @@ final class ChatSession {
     private final Object sendLock = new Object();
     private final Deque<PendingFrame> pendingFrames = new ArrayDeque<>();
     private final AtomicBoolean cleanupClaimed = new AtomicBoolean();
-    private volatile boolean presenceActive;
     private boolean ready;
     private boolean closed;
     private boolean failed;
@@ -53,14 +52,6 @@ final class ChatSession {
 
     String userId() {
         return userId;
-    }
-
-    void markPresenceActive() {
-        presenceActive = true;
-    }
-
-    boolean isPresenceActive() {
-        return presenceActive;
     }
 
     boolean claimCleanup() {

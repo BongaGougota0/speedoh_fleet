@@ -10,5 +10,7 @@ public record OrderResponse(
         String status,
         BigDecimal total,
         String paymentMethodName,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        Long driverId,
+        String driverName) {
 }

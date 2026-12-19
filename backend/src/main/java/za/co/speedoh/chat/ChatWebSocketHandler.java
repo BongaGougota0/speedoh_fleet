@@ -14,8 +14,10 @@ import za.co.speedoh.chat.model.ChatMessage;
 import za.co.speedoh.chat.model.ErrorFrame;
 import za.co.speedoh.chat.model.HistoryFrame;
 import za.co.speedoh.chat.model.OnlineUsersFrame;
+import za.co.speedoh.exceptions.ChatRoomUnavailableException;
 import za.co.speedoh.exceptions.ChatStorageException;
 import za.co.speedoh.exceptions.InvalidChatMessageException;
+import za.co.speedoh.service.ChatRoomService;
 import za.co.speedoh.service.ChatService;
 
 import java.io.IOException;
@@ -31,13 +33,16 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     private static final Logger log = LoggerFactory.getLogger(ChatWebSocketHandler.class);
 
     private final ChatService chatService;
+    private final ChatRoomService chatRoomService;
     private final ChatRoomRegistry registry;
     private final ObjectMapper objectMapper;
 
     public ChatWebSocketHandler(ChatService chatService,
+                                ChatRoomService chatRoomService,
                                 ChatRoomRegistry registry,
                                 ObjectMapper objectMapper) {
         this.chatService = chatService;
+        this.chatRoomService = chatRoomService;
         this.registry = registry;
         this.objectMapper = objectMapper;
     }
@@ -70,9 +75,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
         attributes.put(ATTR_SESSION, chatSession);
         try {
-            chatService.markOnline(roomId, userId);
-            chatSession.markPresenceActive();
-            var onlineUsers = chatService.getOnlineUsers(roomId);
+            var onlineUsers = chatRoomService.getOnlineParticipantIds(roomId);
             var history = chatService.getHistory(roomId);
             var onlineUsersPayload = serialize(OnlineUsersFrame.of(onlineUsers));
             var historyPayload = serialize(HistoryFrame.of(history));
@@ -100,7 +103,6 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             log.warn("Ignoring chat frame on unregistered session id={}", session.getId());
             return;
         }
-        refreshPresence(chatSession);
         try {
             handleFrame(chatSession, message.getPayload());
         } catch (RuntimeException ex) {
@@ -150,7 +152,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
         switch (typeNode.asText()) {
             case FRAME_PING -> {
-                // Presence TTL was refreshed before frame parsing; PING has no reply.
+                // Chat PING has no reply and no presence side effect; global presence is owned by /presence.
             }
             case FRAME_MESSAGE -> handleMessageFrame(chatSession, root);
             default -> sendInvalidMessage(chatSession);
@@ -167,6 +169,8 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             chatService.sendMessage(chatSession.roomId(), chatSession.userId(), contentNode.asText());
         } catch (InvalidChatMessageException ex) {
             sendError(chatSession, ex.getCode(), ex.getMessage());
+        } catch (ChatRoomUnavailableException ex) {
+            sendError(chatSession, ChatErrorCodes.ROOM_UNAVAILABLE, ChatErrorCodes.ROOM_UNAVAILABLE_TEXT);
         } catch (ChatStorageException ex) {
             sendError(chatSession, ChatErrorCodes.SERVER_FAILURE, ChatErrorCodes.SERVER_FAILURE_TEXT);
         }
@@ -183,14 +187,6 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         } catch (RuntimeException ex) {
             log.error("Failed to send chat error frame room={} userId={}",
                     chatSession.roomId(), chatSession.userId(), ex);
-        }
-    }
-
-    private void refreshPresence(ChatSession chatSession) {
-        try {
-            chatService.refreshPresence(chatSession.roomId(), chatSession.userId());
-        } catch (RuntimeException ex) {
-            log.warn("Chat presence refresh failed room={} userId={}", chatSession.roomId(), chatSession.userId());
         }
     }
 
@@ -211,20 +207,11 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             log.error("Failed to remove chat session from registry room={} userId={}",
                     chatSession.roomId(), chatSession.userId(), ex);
         } finally {
-            try {
-                if (chatSession.isPresenceActive()) {
-                    chatService.markOffline(chatSession.roomId(), chatSession.userId());
-                }
-            } catch (RuntimeException ex) {
-                log.error("Failed to decrement chat presence room={} userId={}",
-                        chatSession.roomId(), chatSession.userId(), ex);
-            } finally {
-                if (session.isOpen()) {
-                    closeSession(session, closeStatus);
-                }
-                log.info("Chat session closed room={} userId={} closeCode={}",
-                        chatSession.roomId(), chatSession.userId(), closeStatus.getCode());
+            if (session.isOpen()) {
+                closeSession(session, closeStatus);
             }
+            log.info("Chat session closed room={} userId={} closeCode={}",
+                    chatSession.roomId(), chatSession.userId(), closeStatus.getCode());
         }
     }
 

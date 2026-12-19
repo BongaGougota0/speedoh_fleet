@@ -20,6 +20,7 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import za.co.speedoh.exceptions.AccountAccessDeniedException;
+import za.co.speedoh.exceptions.ChatAccessDeniedException;
 import za.co.speedoh.exceptions.ChatStorageException;
 import za.co.speedoh.exceptions.DuplicateResourceException;
 import za.co.speedoh.exceptions.InvalidChatRoomException;
@@ -76,6 +77,13 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(problem);
+    }
+
+    @ExceptionHandler(ChatAccessDeniedException.class)
+    public ProblemDetail handleChatAccessDenied(ChatAccessDeniedException ex) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        problem.setTitle("Forbidden");
+        return problem;
     }
 
     @ExceptionHandler({PricingUnavailableException.class,

@@ -110,7 +110,19 @@
               <td class="date">{{ order.createdLabel }}</td>
               <td>
                 <div class="row-actions">
-                  <button type="button" class="btn btn-icon" aria-label="Chat" (click)="openChat()"><i class="fa-solid fa-comments" aria-hidden="true"></i></button>
+                  <button
+                    type="button"
+                    class="btn btn-icon chat-action"
+                    aria-label="Chat"
+                    [title]="order.chatTitle"
+                    [disabled]="!order.chatEnabled || chatPendingId() === order.id"
+                    (click)="openChat(order)"
+                  >
+                    <i class="fa-solid fa-comments" aria-hidden="true"></i>
+                    @if (order.driverOnline) {
+                      <span class="online-dot" aria-hidden="true"></span>
+                    }
+                  </button>
                   <button type="button" class="btn btn-icon dark" aria-label="Print"><i class="fa-solid fa-print" aria-hidden="true"></i></button>
                   <button type="button" class="btn btn-icon accent" aria-label="View" (click)="openOrder(order.id, 'view')"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
                   <button type="button" class="btn btn-icon" aria-label="Edit" (click)="openOrder(order.id, 'edit')"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>

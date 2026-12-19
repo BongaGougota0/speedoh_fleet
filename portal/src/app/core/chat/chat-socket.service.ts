@@ -119,6 +119,13 @@ export class ChatSocketService implements OnDestroy {
             this.state.set('offline');
             return;
           }
+          if (
+            error instanceof HttpErrorResponse &&
+            (error.status === 403 || error.status === 404)
+          ) {
+            this.state.set('error');
+            return;
+          }
           this.handleConnectionFailure(roomId, generation);
         },
       });

@@ -9,9 +9,7 @@ import {
   CHAT_INVALID_ROOM_MESSAGE,
   CHAT_MAX_RECONNECT_ATTEMPTS,
   CHAT_MESSAGE_TOO_LONG_MESSAGE,
-  CHAT_RECONNECT_BASE_DELAY_MS,
-  CHAT_RECONNECT_JITTER,
-  CHAT_RECONNECT_MAX_DELAY_MS,
+  CHAT_ROOM_UNAVAILABLE_MESSAGE,
   ChatTicketRequest,
   ChatTicketResponse,
   ClientFrame,
@@ -27,19 +25,12 @@ import {
   parseServerFrame,
   readFrameType,
 } from './chat.models';
+import { computeReconnectDelay } from './reconnect.util';
+
+export { computeReconnectDelay } from './reconnect.util';
 
 const SOCKET_CONNECTING = 0;
 const SOCKET_OPEN = 1;
-
-export function computeReconnectDelay(attempt: number, random: () => number = Math.random): number {
-  const safeAttempt = Math.max(1, Math.floor(attempt));
-  const base = Math.min(
-    CHAT_RECONNECT_BASE_DELAY_MS * 2 ** (safeAttempt - 1),
-    CHAT_RECONNECT_MAX_DELAY_MS,
-  );
-  const jitterFactor = 1 + (random() * 2 - 1) * CHAT_RECONNECT_JITTER;
-  return Math.round(Math.max(0, Math.min(base * jitterFactor, CHAT_RECONNECT_MAX_DELAY_MS)));
-}
 
 @Injectable({ providedIn: 'root' })
 export class ChatSocketService {
@@ -139,6 +130,15 @@ export class ChatSocketService {
           if (error instanceof HttpErrorResponse && error.status === 401) {
             this.failedAttempts = 0;
             this.state.set('offline');
+            return;
+          }
+          if (
+            error instanceof HttpErrorResponse &&
+            (error.status === 403 || error.status === 404)
+          ) {
+            this.failedAttempts = 0;
+            this.state.set('error');
+            this.roomErrorState.set(CHAT_ROOM_UNAVAILABLE_MESSAGE);
             return;
           }
           this.handleAttemptFailure(generation);

@@ -40,6 +40,7 @@ public final class OrderSpecifications {
                 return cb.conjunction();
             }
             root.fetch("user", JoinType.INNER);
+            root.fetch("driver", JoinType.LEFT);
             root.fetch("paymentMethod", JoinType.LEFT);
             return cb.conjunction();
         };

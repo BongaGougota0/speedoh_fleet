@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.websocket.ContainerProvider;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -32,7 +33,11 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import za.co.speedoh.chat.model.ChatMessage;
 import za.co.speedoh.config.ChatProperties;
+import za.co.speedoh.entity.OrderPaymentStatus;
+import za.co.speedoh.repository.OrderRepository;
+import za.co.speedoh.repository.UserRepository;
 import za.co.speedoh.service.ChatService;
+import za.co.speedoh.service.PresenceService;
 
 import java.io.IOException;
 import java.net.URI;
@@ -60,6 +65,7 @@ class ChatWebSocketIT {
     private static final int REDIS_PORT = 6379;
     private static final String ADMIN_EMAIL = "admin@speedoh.co.za";
     private static final String DRIVER_EMAIL = "thabo.mokoena@speedoh.co.za";
+    private static final String OTHER_DRIVER_EMAIL = "pieter.vandermerwe@speedoh.co.za";
     private static final String CUSTOMER_EMAIL = "naledi.khumalo@example.co.za";
     private static final String PASSWORD = "Speedoh@123";
     private static final String ALLOWED_ORIGIN = "http://localhost:4200";
@@ -88,6 +94,9 @@ class ChatWebSocketIT {
     private final RedissonClient redissonClient;
     private final ChatService chatService;
     private final ChatProperties chatProperties;
+    private final OrderRepository orderRepository;
+    private final UserRepository userRepository;
+    private final PresenceService presenceService;
     private final int port;
     private final List<TestClient> clients = new CopyOnWriteArrayList<>();
 
@@ -97,13 +106,25 @@ class ChatWebSocketIT {
                     RedissonClient redissonClient,
                     ChatService chatService,
                     ChatProperties chatProperties,
+                    OrderRepository orderRepository,
+                    UserRepository userRepository,
+                    PresenceService presenceService,
                     @org.springframework.boot.test.web.server.LocalServerPort int port) {
         this.restTemplate = restTemplate;
         this.objectMapper = objectMapper;
         this.redissonClient = redissonClient;
         this.chatService = chatService;
         this.chatProperties = chatProperties;
+        this.orderRepository = orderRepository;
+        this.userRepository = userRepository;
+        this.presenceService = presenceService;
         this.port = port;
+    }
+
+    @BeforeEach
+    void flushRedis() {
+        redissonClient.getKeys()
+                .deleteByPattern("chat:*");
     }
 
     @AfterEach
@@ -120,12 +141,16 @@ class ChatWebSocketIT {
 
     @Test
     void ticketEndpointRequiresAuthentication() {
-        var response = postTicket(null, "{\"roomId\":\"general\"}");
+        var response = postTicket(null, "{\"roomId\":\"o1a1d2\"}");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(response.getHeaders().getContentType()).isNotNull();
-        assertThat(response.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)).isTrue();
-        assertThat(response.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE)).isEqualTo("Bearer");
+        assertThat(response.getHeaders()
+                .getContentType()).isNotNull();
+        assertThat(response.getHeaders()
+                .getContentType()
+                .isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)).isTrue();
+        assertThat(response.getHeaders()
+                .getFirst(HttpHeaders.WWW_AUTHENTICATE)).isEqualTo("Bearer");
         var body = readTree(response.getBody());
         assertThat(body.get("title").asText()).isEqualTo("Unauthorized");
         assertThat(body.get("status").asInt()).isEqualTo(401);
@@ -133,24 +158,58 @@ class ChatWebSocketIT {
     }
 
     @Test
-    void ticketEndpointAllowsAllAuthenticatedRolesAndStoresTicketWithTtl() throws Exception {
-        for (var email : List.of(ADMIN_EMAIL, DRIVER_EMAIL, CUSTOMER_EMAIL)) {
-            var session = login(email);
-            var room = uniqueRoom("roles");
-            var response = postTicket(session.token(), objectMapper.writeValueAsString(Map.of("roomId", room)));
+    void ticketEndpointRejectsCustomerRole() throws Exception {
+        var customer = login(CUSTOMER_EMAIL);
 
-            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-            var body = readTree(response.getBody());
-            var ticket = body.get("ticket").asText();
-            assertThat(ticket).matches(URL_SAFE_TICKET);
-            assertThat(body.get("roomId").asText()).isEqualTo(room);
-            assertThat(body.get("expiresInSeconds").asLong()).isEqualTo(30L);
+        var response = postTicket(customer.token(), "{\"roomId\":\"o1a1d2\"}");
 
-            var bucket = redissonClient.<String>getBucket("chat:ticket:" + ticket);
-            var payload = objectMapper.readTree(bucket.get());
-            assertThat(payload.get("userId").asText()).isEqualTo(session.userId());
-            assertThat(payload.get("roomId").asText()).isEqualTo(room);
-            assertThat(bucket.remainTimeToLive()).isGreaterThan(0L).isLessThanOrEqualTo(30_000L);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(response.getHeaders()
+                .getContentType()
+                .isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)).isTrue();
+        var body = readTree(response.getBody());
+        assertThat(body.get("title").asText()).isEqualTo("Forbidden");
+        assertThat(body.get("detail").asText()).isEqualTo("Access denied");
+    }
+
+    @Test
+    void ticketEndpointIssuesTicketForParticipantAndRejectsUnknownNonMemberAndIneligibleRooms()
+            throws Exception {
+        var admin = login(ADMIN_EMAIL);
+        var otherDriver = login(OTHER_DRIVER_EMAIL);
+        var room = createRoom(admin.token(), 1L);
+
+        var response = postTicket(admin.token(), objectMapper.writeValueAsString(Map.of("roomId", room)));
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var body = readTree(response.getBody());
+        var ticket = body.get("ticket").asText();
+        assertThat(ticket).matches(URL_SAFE_TICKET);
+        assertThat(body.get("roomId").asText()).isEqualTo(room);
+        assertThat(body.get("expiresInSeconds").asLong()).isEqualTo(30L);
+        var bucket = redissonClient.<String>getBucket("chat:ticket:" + ticket);
+        var payload = readTree(bucket.get());
+        assertThat(payload.get("userId").asText()).isEqualTo(admin.userId());
+        assertThat(payload.get("roomId").asText()).isEqualTo(room);
+        assertThat(bucket.remainTimeToLive()).isGreaterThan(0L).isLessThanOrEqualTo(30_000L);
+
+        assertTicketDenied(postTicket(admin.token(), "{\"roomId\":\"o999a1d2\"}"));
+        assertTicketDenied(postTicket(otherDriver.token(),
+                objectMapper.writeValueAsString(Map.of("roomId", room))));
+
+        try {
+            updateOrderStatus(1L, OrderPaymentStatus.CANCELLED);
+            assertTicketDenied(postTicket(admin.token(),
+                    objectMapper.writeValueAsString(Map.of("roomId", room))));
+        } finally {
+            updateOrderStatus(1L, OrderPaymentStatus.SUCCESSFUL);
+        }
+
+        try {
+            updateOrderDriver(1L, 4L);
+            assertTicketDenied(postTicket(admin.token(),
+                    objectMapper.writeValueAsString(Map.of("roomId", room))));
+        } finally {
+            updateOrderDriver(1L, 2L);
         }
     }
 
@@ -161,8 +220,11 @@ class ChatWebSocketIT {
         var response = postTicket(admin.token(), requestBody);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getHeaders().getContentType()).isNotNull();
-        assertThat(response.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)).isTrue();
+        assertThat(response.getHeaders()
+                .getContentType()).isNotNull();
+        assertThat(response.getHeaders()
+                .getContentType()
+                .isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)).isTrue();
         var body = readTree(response.getBody());
         assertThat(body.get("title").asText()).isEqualTo("Bad Request");
         assertThat(body.get("status").asInt()).isEqualTo(400);
@@ -183,14 +245,17 @@ class ChatWebSocketIT {
     void messagesAreDeliveredLiveToAllClientsIncludingSender() throws Exception {
         var admin = login(ADMIN_EMAIL);
         var driver = login(DRIVER_EMAIL);
-        var room = uniqueRoom("live");
+        var room = createRoom(admin.token(), 1L);
+        assertThat(room).isEqualTo("o1a1d2");
 
         var clientA = connect(admin, room);
-        awaitOnlineUsers(clientA, admin.userId());
+        awaitOnlineUsers(clientA);
+        clientA.awaitFrame("HISTORY", frame -> true);
         var clientB = connect(driver, room);
-        awaitOnlineUsers(clientB, admin.userId(), driver.userId());
+        awaitOnlineUsers(clientB);
         clientB.awaitFrame("HISTORY", frame -> true);
-        awaitPresence(clientA, "ONLINE", driver.userId());
+        await().during(Duration.ofMillis(300)).atMost(TIMEOUT).until(() ->
+                countPresence(clientA, "ONLINE", driver.userId()) == 0L);
 
         clientA.send(objectMapper.writeValueAsString(Map.of(
                 "type", "MESSAGE",
@@ -202,27 +267,36 @@ class ChatWebSocketIT {
 
         var echoMessage = echo.get("message");
         var receivedMessage = received.get("message");
-        assertThat(receivedMessage.get("id").asText()).isEqualTo(echoMessage.get("id").asText());
-        assertThat(UUID.fromString(echoMessage.get("id").asText())).isNotNull();
+        assertThat(receivedMessage.get("id")
+                .asText()).isEqualTo(echoMessage.get("id")
+                .asText());
+        assertThat(UUID.fromString(echoMessage.get("id")
+                .asText())).isNotNull();
         assertThat(echoMessage.get("roomId").asText()).isEqualTo(room);
         assertThat(echoMessage.get("senderId").asText()).isEqualTo(admin.userId());
         assertThat(echoMessage.get("content").asText()).isEqualTo("hello from A");
-        var sentAt = echoMessage.get("sentAt").asText();
+        var sentAt = echoMessage.get("sentAt")
+                .asText();
         assertThat(sentAt).endsWith("Z");
         assertThat(Instant.parse(sentAt)).isNotNull();
 
         clientB.send(messageFrame("reply from B"));
         awaitMessage(clientA, "reply from B");
         var replyEcho = awaitMessage(clientB, "reply from B");
-        assertThat(replyEcho.get("message").get("senderId").asText()).isEqualTo(driver.userId());
-        assertThat(replyEcho.get("message").get("roomId").asText()).isEqualTo(room);
+        assertThat(replyEcho.get("message")
+                .get("senderId")
+                .asText()).isEqualTo(driver.userId());
+        assertThat(replyEcho.get("message")
+                .get("roomId")
+                .asText()).isEqualTo(room);
     }
 
     @Test
-    void lateJoinerReceivesOnlineUsersThenHistoryOldestFirstThenLive() throws Exception {
+    void lateJoinerReceivesGlobalOnlineUsersThenHistoryOldestFirstThenLive() throws Exception {
         var admin = login(ADMIN_EMAIL);
         var driver = login(DRIVER_EMAIL);
-        var room = uniqueRoom("history");
+        var room = createRoom(admin.token(), 1L);
+        presenceService.markOnline(admin.userId());
 
         var clientA = connect(admin, room);
         awaitOnlineUsers(clientA, admin.userId());
@@ -231,105 +305,103 @@ class ChatWebSocketIT {
         var first = awaitMessage(clientA, "first");
         clientA.send(messageFrame("second"));
         var second = awaitMessage(clientA, "second");
-        var firstId = first.get("message").get("id").asText();
-        var secondId = second.get("message").get("id").asText();
+        var firstId = first.get("message")
+                .get("id")
+                .asText();
+        var secondId = second.get("message")
+                .get("id")
+                .asText();
 
         var lateJoiner = connect(driver, room);
         awaitOrderedInitialFrames(lateJoiner);
-        awaitOnlineUsers(lateJoiner, admin.userId(), driver.userId());
+        awaitOnlineUsers(lateJoiner, admin.userId());
 
         var lateFrames = lateJoiner.frames();
         var historyFrame = lateFrames.get(1);
-        var historyMessages = StreamSupport.stream(historyFrame.get("messages").spliterator(), false)
+        var historyMessages = StreamSupport.stream(historyFrame.get("messages")
+                        .spliterator(), false)
                 .toList();
         assertThat(historyMessages)
-                .extracting(node -> node.get("content").asText())
+                .extracting(node -> node.get("content")
+                        .asText())
                 .containsExactly("first", "second");
         assertThat(historyMessages)
-                .extracting(node -> node.get("id").asText())
+                .extracting(node -> node.get("id")
+                        .asText())
                 .containsExactly(firstId, secondId);
 
         clientA.send(messageFrame("third"));
         awaitMessage(clientA, "third");
         var liveForLateJoiner = awaitMessage(lateJoiner, "third");
-        var thirdId = liveForLateJoiner.get("message").get("id").asText();
+        var thirdId = liveForLateJoiner.get("message")
+                .get("id")
+                .asText();
         assertThat(indexOfMessage(lateJoiner, firstId)).isEqualTo(-1);
         assertThat(indexOfMessage(lateJoiner, secondId)).isEqualTo(-1);
         assertThat(indexOfMessage(lateJoiner, thirdId)).isGreaterThan(1);
     }
 
     @Test
-    void presenceTracksTwoTabsAndPublishesOnlyOnTransitions() throws Exception {
+    void presenceFramesAndOnlineUsersReflectGlobalPresenceAndChatPingHasNoPresenceEffect()
+            throws Exception {
         var admin = login(ADMIN_EMAIL);
         var driver = login(DRIVER_EMAIL);
-        var room = uniqueRoom("presence");
+        var room = createRoom(admin.token(), 1L);
 
-        var observer = connect(driver, room);
-        awaitOnlineUsers(observer, driver.userId());
-        var tabOne = connect(admin, room);
-        awaitOnlineUsers(tabOne, admin.userId(), driver.userId());
-        awaitPresence(observer, "ONLINE", admin.userId());
-
-        var tabTwo = connect(admin, room);
-        awaitOnlineUsers(tabTwo, admin.userId(), driver.userId());
-        var connectionKey = "chat:room:" + room + ":conn:" + admin.userId();
-        var connectionCount = redissonClient.getAtomicLong(connectionKey);
-        await().atMost(TIMEOUT).untilAsserted(() ->
-                assertThat(connectionCount.get()).isEqualTo(2L));
-        assertThat(countPresence(observer, "ONLINE", admin.userId()))
-                .as("observer frames: %s", observer.frames())
-                .isEqualTo(1L);
+        var adminClient = connect(admin, room);
+        awaitOnlineUsers(adminClient);
+        adminClient.awaitFrame("HISTORY", frame -> true);
+        var driverClient = connect(driver, room);
+        awaitOnlineUsers(driverClient);
+        driverClient.awaitFrame("HISTORY", frame -> true);
         await().during(Duration.ofMillis(300)).atMost(TIMEOUT).until(() ->
-                countPresence(observer, "ONLINE", admin.userId()) == 1L);
+                countPresence(adminClient, "ONLINE", driver.userId()) == 0L
+                        && countPresence(driverClient, "ONLINE", admin.userId()) == 0L);
 
-        tabOne.closeNormally();
-        tabOne.awaitClosed();
-        await().atMost(TIMEOUT).untilAsserted(() ->
-                assertThat(connectionCount.get()).isEqualTo(1L));
-        tabTwo.send(messageFrame("still connected"));
-        awaitMessage(observer, "still connected");
+        presenceService.markOnline(admin.userId());
+        awaitPresence(adminClient, "ONLINE", admin.userId());
+        awaitPresence(driverClient, "ONLINE", admin.userId());
+        presenceService.markOnline(driver.userId());
+        awaitPresence(adminClient, "ONLINE", driver.userId());
+        awaitPresence(driverClient, "ONLINE", driver.userId());
+
+        adminClient.closeNormally();
+        adminClient.awaitClosed();
+        var reconnectedAdmin = connect(admin, room);
+        awaitOrderedInitialFrames(reconnectedAdmin);
+        awaitOnlineUsers(reconnectedAdmin, admin.userId(), driver.userId());
         await().during(Duration.ofMillis(300)).atMost(TIMEOUT).until(() ->
-                countPresence(observer, "ONLINE", admin.userId()) == 1L
-                        && countPresence(observer, "OFFLINE", admin.userId()) == 0L);
+                countPresence(driverClient, "ONLINE", admin.userId()) == 1L);
 
-        tabTwo.closeNormally();
-        awaitPresence(observer, "OFFLINE", admin.userId());
-        assertThat(countPresence(observer, "OFFLINE", admin.userId())).isEqualTo(1L);
-        await().atMost(TIMEOUT).untilAsserted(() -> {
-            assertThat(redissonClient.<String>getSetCache("chat:room:" + room + ":presence").readAll())
-                    .doesNotContain(admin.userId());
-            assertThat(connectionCount.isExists()).isFalse();
+        var globalConnection = redissonClient.getAtomicLong("chat:presence:conn:" + admin.userId());
+        globalConnection.expire(Duration.ofSeconds(5));
+        var driverOnlineBeforePing = countPresence(driverClient, "ONLINE", admin.userId());
+        reconnectedAdmin.send(PING_FRAME);
+        await().during(Duration.ofMillis(300)).atMost(TIMEOUT).untilAsserted(() -> {
+            assertThat(globalConnection.remainTimeToLive()).isBetween(1L, 5_000L);
+            assertThat(countPresence(driverClient, "ONLINE", admin.userId()))
+                    .isEqualTo(driverOnlineBeforePing);
+            assertThat(reconnectedAdmin.framesOfType("ERROR")).isEmpty();
         });
-        await().during(Duration.ofMillis(200)).atMost(TIMEOUT).until(() ->
-                countPresence(observer, "OFFLINE", admin.userId()) == 1L);
-    }
+        assertThat(redissonClient.getKeys()
+                .countExists(
+                        "chat:room:" + room + ":presence",
+                        "chat:room:" + room + ":conn:" + admin.userId(),
+                        "chat:room:" + room + ":conn:" + driver.userId()
+                )).isZero();
+        assertThat(reconnectedAdmin.closeStatus()).isNull();
 
-    @Test
-    void pingRefreshesPresenceTtlWithoutReplying() throws Exception {
-        var admin = login(ADMIN_EMAIL);
-        var room = uniqueRoom("ping");
-        var client = connect(admin, room);
-        awaitOnlineUsers(client, admin.userId());
-        client.awaitFrame("HISTORY", frame -> true);
-        var connections = redissonClient.getAtomicLong("chat:room:" + room + ":conn:" + admin.userId());
-        await().atMost(TIMEOUT).untilAsserted(() -> assertThat(connections.isExists()).isTrue());
-
-        connections.expire(Duration.ofSeconds(2));
-        client.send(PING_FRAME);
-        await().atMost(TIMEOUT).untilAsserted(() ->
-                assertThat(connections.remainTimeToLive()).isGreaterThan(10_000L));
-        assertThat(client.closeStatus()).isNull();
-        assertThat(client.framesOfType("ERROR")).isEmpty();
-
-        client.send(messageFrame("after ping"));
-        awaitMessage(client, "after ping");
-        assertThat(client.closeStatus()).isNull();
+        presenceService.markOffline(admin.userId());
+        awaitPresence(driverClient, "OFFLINE", admin.userId());
+        awaitPresence(reconnectedAdmin, "OFFLINE", admin.userId());
+        presenceService.markOffline(driver.userId());
+        awaitPresence(reconnectedAdmin, "OFFLINE", driver.userId());
     }
 
     @Test
     void invalidOrMissingRoomClosesWith4002BeforeConsumingTicket() throws Exception {
         var admin = login(ADMIN_EMAIL);
-        var room = uniqueRoom("roomcheck");
+        var room = createRoom(admin.token(), 1L);
         var ticket = issueTicket(admin.token(), room);
 
         var invalidRoom = connect(wsUri("bad room", ticket));
@@ -339,13 +411,13 @@ class ChatWebSocketIT {
         assertRejected(missingRoom, 4002);
 
         var validConnection = connect(wsUri(room, ticket));
-        awaitOnlineUsers(validConnection, admin.userId());
+        awaitOnlineUsers(validConnection);
     }
 
     @Test
     void missingInvalidAndReusedTicketsCloseWith4001() throws Exception {
         var admin = login(ADMIN_EMAIL);
-        var room = uniqueRoom("tickets");
+        var room = createRoom(admin.token(), 1L);
 
         var missingTicket = connect(wsUri(room, null));
         assertRejected(missingTicket, 4001);
@@ -353,12 +425,12 @@ class ChatWebSocketIT {
         assertRejected(malformedTicket, 4001);
         var unknownTicket = connect(wsUri(room, "x".repeat(43)));
         assertRejected(unknownTicket, 4001);
-        assertThat(redissonClient.<String>getSetCache("chat:room:" + room + ":presence").readAll()).isEmpty();
-        assertThat(redissonClient.<String>getList("chat:room:" + room + ":history").readAll()).isEmpty();
+        assertThat(redissonClient.<String>getList("chat:room:" + room + ":history")
+                .readAll()).isEmpty();
 
         var ticket = issueTicket(admin.token(), room);
         var firstConnection = connect(wsUri(room, ticket));
-        awaitOnlineUsers(firstConnection, admin.userId());
+        awaitOnlineUsers(firstConnection);
         var reusedTicket = connect(wsUri(room, ticket));
         assertRejected(reusedTicket, 4001);
         await().atMost(TIMEOUT).untilAsserted(() -> assertThat(firstConnection.closeStatus()).isNull());
@@ -367,8 +439,8 @@ class ChatWebSocketIT {
     @Test
     void roomMismatchAndExpiredTicketsCloseWith4001() throws Exception {
         var admin = login(ADMIN_EMAIL);
-        var roomA = uniqueRoom("mismatch-a");
-        var roomB = uniqueRoom("mismatch-b");
+        var roomA = createRoom(admin.token(), 1L);
+        var roomB = createRoom(admin.token(), 2L);
         var ticket = issueTicket(admin.token(), roomA);
 
         var mismatch = connect(wsUri(roomB, ticket));
@@ -376,23 +448,22 @@ class ChatWebSocketIT {
         var consumedAfterMismatch = connect(wsUri(roomA, ticket));
         assertRejected(consumedAfterMismatch, 4001);
 
-        var roomC = uniqueRoom("expired");
-        var expiredTicket = issueTicket(admin.token(), roomC);
+        var expiredTicket = issueTicket(admin.token(), roomA);
         var bucket = redissonClient.<String>getBucket("chat:ticket:" + expiredTicket);
         assertThat(bucket.isExists()).isTrue();
         bucket.expire(Duration.ofMillis(150));
         await().atMost(TIMEOUT).untilAsserted(() -> assertThat(bucket.isExists()).isFalse());
 
-        var expired = connect(wsUri(roomC, expiredTicket));
+        var expired = connect(wsUri(roomA, expiredTicket));
         assertRejected(expired, 4001);
     }
 
     @Test
     void oversizedContentReturnsError4003AndKeepsConnectionOpen() throws Exception {
         var admin = login(ADMIN_EMAIL);
-        var room = uniqueRoom("oversized");
+        var room = createRoom(admin.token(), 1L);
         var client = connect(admin, room);
-        awaitOnlineUsers(client, admin.userId());
+        awaitOnlineUsers(client);
         client.awaitFrame("HISTORY", frame -> true);
 
         client.send(messageFrame(CONTENT_TOO_LONG));
@@ -400,8 +471,12 @@ class ChatWebSocketIT {
         await().atMost(TIMEOUT).untilAsserted(() -> {
             var errors = client.framesOfType("ERROR");
             assertThat(errors).hasSize(1);
-            assertThat(errors.get(0).get("code").asText()).isEqualTo("4003");
-            assertThat(errors.get(0).get("message").asText()).isEqualTo(HISTORY_LIMIT_MESSAGE);
+            assertThat(errors.get(0)
+                    .get("code")
+                    .asText()).isEqualTo("4003");
+            assertThat(errors.get(0)
+                    .get("message")
+                    .asText()).isEqualTo(HISTORY_LIMIT_MESSAGE);
         });
         assertThat(client.closeStatus()).isNull();
 
@@ -416,9 +491,9 @@ class ChatWebSocketIT {
     @Test
     void unknownBlankAndMalformedFramesReturnError4000AndKeepConnectionOpen() throws Exception {
         var admin = login(ADMIN_EMAIL);
-        var room = uniqueRoom("invalid");
+        var room = createRoom(admin.token(), 1L);
         var client = connect(admin, room);
-        awaitOnlineUsers(client, admin.userId());
+        awaitOnlineUsers(client);
         client.awaitFrame("HISTORY", frame -> true);
 
         var invalidFrames = List.of(
@@ -452,7 +527,7 @@ class ChatWebSocketIT {
     @Test
     void historyIsTrimmedTo200AndReplayIsCapped() throws Exception {
         var admin = login(ADMIN_EMAIL);
-        var room = uniqueRoom("bounded");
+        var room = createRoom(admin.token(), 1L);
         for (var index = 0; index < 205; index++) {
             chatService.sendMessage(room, admin.userId(), "m" + index);
         }
@@ -467,11 +542,60 @@ class ChatWebSocketIT {
 
         var lateJoiner = connect(admin, room);
         awaitOrderedInitialFrames(lateJoiner);
-        var historyFrame = lateJoiner.frames().get(1);
+        var historyFrame = lateJoiner.frames()
+                .get(1);
         var messages = historyFrame.get("messages");
         assertThat(messages.size()).isEqualTo(200);
-        assertThat(messages.get(0).get("content").asText()).isEqualTo("m5");
-        assertThat(messages.get(199).get("content").asText()).isEqualTo("m204");
+        assertThat(messages.get(0)
+                .get("content")
+                .asText()).isEqualTo("m5");
+        assertThat(messages.get(199)
+                .get("content")
+                .asText()).isEqualTo("m204");
+    }
+
+    @Test
+    void sendAfterReassignmentOrCancellationReturnsError4004AndDoesNotPersist() throws Exception {
+        var admin = login(ADMIN_EMAIL);
+        var room = createRoom(admin.token(), 1L);
+        var client = connect(admin, room);
+        awaitOnlineUsers(client);
+        client.awaitFrame("HISTORY", frame -> true);
+
+        try {
+            updateOrderDriver(1L, 4L);
+            client.send(messageFrame("blocked by reassignment"));
+            awaitError(client, "4004", "Chat room is no longer available");
+            assertThat(client.closeStatus()).isNull();
+            assertThat(chatService.getHistory(room)).isEmpty();
+        } finally {
+            updateOrderDriver(1L, 2L);
+        }
+
+        try {
+            updateOrderStatus(1L, OrderPaymentStatus.CANCELLED);
+            client.send(messageFrame("blocked by cancellation"));
+            await().atMost(TIMEOUT).untilAsserted(() -> {
+                var errors = client.framesOfType("ERROR");
+                assertThat(errors).hasSize(2);
+                assertThat(errors).allSatisfy(error -> {
+                    assertThat(error.get("code").asText()).isEqualTo("4004");
+                    assertThat(error.get("message")
+                            .asText()).isEqualTo("Chat room is no longer available");
+                });
+            });
+            assertThat(client.closeStatus()).isNull();
+            assertThat(chatService.getHistory(room)).isEmpty();
+        } finally {
+            updateOrderStatus(1L, OrderPaymentStatus.SUCCESSFUL);
+        }
+
+        client.send(messageFrame("after restore"));
+        awaitMessage(client, "after restore");
+        assertThat(chatService.getHistory(room))
+                .extracting(ChatMessage::content)
+                .containsExactly("after restore");
+        assertThat(client.closeStatus()).isNull();
     }
 
     private static Stream<Arguments> invalidTicketRequests() {
@@ -495,9 +619,26 @@ class ChatWebSocketIT {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         var body = readTree(response.getBody());
         return new LoginSession(
-                body.get("token").asText(),
-                body.get("user").get("id").asText()
+                body.get("token")
+                        .asText(),
+                body.get("user")
+                        .get("id")
+                        .asText()
         );
+    }
+
+    private String createRoom(String token, long orderId) throws Exception {
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setBearerAuth(token);
+        var response = restTemplate.postForEntity(
+                "/api/chat/rooms",
+                new HttpEntity<>(objectMapper.writeValueAsString(Map.of("orderId", orderId)), headers),
+                String.class
+        );
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return readTree(response.getBody()).get("roomId")
+                .asText();
     }
 
     private ResponseEntity<String> postTicket(String token, String requestBody) {
@@ -516,7 +657,19 @@ class ChatWebSocketIT {
     private String issueTicket(String token, String roomId) throws Exception {
         var response = postTicket(token, objectMapper.writeValueAsString(Map.of("roomId", roomId)));
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return readTree(response.getBody()).get("ticket").asText();
+        return readTree(response.getBody()).get("ticket")
+                .asText();
+    }
+
+    private void assertTicketDenied(ResponseEntity<String> response) throws Exception {
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(response.getHeaders()
+                .getContentType()
+                .isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)).isTrue();
+        var body = readTree(response.getBody());
+        assertThat(body.get("title").asText()).isEqualTo("Forbidden");
+        assertThat(body.get("status").asInt()).isEqualTo(403);
+        assertThat(body.get("detail").asText()).isEqualTo("Access denied");
     }
 
     private TestClient connect(LoginSession session, String roomId) throws Exception {
@@ -570,12 +723,6 @@ class ChatWebSocketIT {
         return objectMapper.writeValueAsString(Map.of("type", "MESSAGE", "content", content));
     }
 
-    private String uniqueRoom(String prefix) {
-        return prefix + "-" + UUID.randomUUID()
-                .toString()
-                .substring(0, 8);
-    }
-
     private void assertRejected(TestClient client, int expectedCode) {
         var closeStatus = client.awaitClose();
         assertThat(closeStatus.getCode()).isEqualTo(expectedCode);
@@ -588,10 +735,12 @@ class ChatWebSocketIT {
                     .stream()
                     .findFirst();
             assertThat(frame).isPresent();
-            var userIds = StreamSupport.stream(frame.get().get("userIds").spliterator(), false)
+            var userIds = StreamSupport.stream(frame.get()
+                            .get("userIds")
+                            .spliterator(), false)
                     .map(JsonNode::asText)
                     .toList();
-            assertThat(userIds).containsExactlyInAnyOrder(expectedUserIds);
+            assertThat(userIds).containsExactly(expectedUserIds);
         });
     }
 
@@ -601,12 +750,22 @@ class ChatWebSocketIT {
                 .asText()));
     }
 
+    private void awaitError(TestClient client, String code, String message) {
+        client.awaitFrame("ERROR", frame -> code.equals(frame.path("code")
+                .asText()) && message.equals(frame.path("message")
+                .asText()));
+    }
+
     private void awaitOrderedInitialFrames(TestClient client) {
         await().atMost(TIMEOUT).untilAsserted(() -> {
             var frames = client.frames();
             assertThat(frames).hasSizeGreaterThanOrEqualTo(2);
-            assertThat(frames.get(0).get("type").asText()).isEqualTo("ONLINE_USERS");
-            assertThat(frames.get(1).get("type").asText()).isEqualTo("HISTORY");
+            assertThat(frames.get(0)
+                    .get("type")
+                    .asText()).isEqualTo("ONLINE_USERS");
+            assertThat(frames.get(1)
+                    .get("type")
+                    .asText()).isEqualTo("HISTORY");
         });
     }
 
@@ -648,6 +807,22 @@ class ChatWebSocketIT {
             }
         }
         return -1;
+    }
+
+    private void updateOrderStatus(Long orderId, OrderPaymentStatus status) {
+        var order = orderRepository.findById(orderId)
+                .orElseThrow();
+        order.setPaymentStatus(status);
+        orderRepository.saveAndFlush(order);
+    }
+
+    private void updateOrderDriver(Long orderId, Long driverId) {
+        var order = orderRepository.findById(orderId)
+                .orElseThrow();
+        var driver = userRepository.findById(driverId)
+                .orElseThrow();
+        order.setDriver(driver);
+        orderRepository.saveAndFlush(order);
     }
 
     private record LoginSession(String token, String userId) {

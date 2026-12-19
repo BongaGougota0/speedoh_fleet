@@ -12,29 +12,41 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ChatSocketService } from '../../../core/chat/chat-socket.service';
 import {
   CHAT_CONTENT_TOO_LONG_MESSAGE,
   ChatMessage,
-  DEFAULT_CHAT_ROOM,
+  ConversationResponse,
   MAX_CHAT_CONTENT_LENGTH,
-  PresenceFrame,
   ServerFrame,
   compareChatMessages,
 } from '../../../core/chat/chat.models';
+import { PresenceStore } from '../../../core/presence/presence.store';
 
 export const ROOM_ERROR_MESSAGE = 'This chat room is invalid or unavailable.';
 const SEND_FAILED_MESSAGE = 'Message could not be sent';
 const NEAR_BOTTOM_THRESHOLD_PX = 64;
+const HEADER_FALLBACK = 'Conversation';
 
 interface ChatMessageView extends ChatMessage {
   outgoing: boolean;
   time: string;
 }
 
-function formatChatTime(sentAt: string): string {
+interface ConversationView {
+  roomId: string;
+  orderCode: string;
+  counterpartName: string;
+  preview: string;
+  time: string;
+  online: boolean;
+  active: boolean;
+}
+
+function formatChatTime(sentAt: string | null | undefined): string {
+  if (!sentAt) return '';
   const date = new Date(sentAt);
   if (Number.isNaN(date.getTime())) return '';
   const hours = String(date.getHours()).padStart(2, '0');
@@ -51,14 +63,16 @@ function formatChatTime(sentAt: string): string {
 export class DriverChat implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly socket = inject(ChatSocketService);
+  private readonly chatStore = inject(PresenceStore);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
 
-  protected readonly roomId = signal(DEFAULT_CHAT_ROOM);
+  protected readonly roomId = signal<string | null>(null);
+  protected readonly hasRoom = computed(() => this.roomId() !== null);
   protected readonly connectionState = this.socket.connectionState;
   protected readonly messages = signal<ChatMessage[]>([]);
-  protected readonly onlineUserIds = signal<string[]>([]);
   protected readonly draft = signal('');
   protected readonly frameError = signal<string | null>(null);
 
@@ -67,8 +81,45 @@ export class DriverChat implements OnInit {
     const user = this.auth.user();
     return user ? String(user.id) : '';
   });
-  private readonly currentUserName = computed(() => this.auth.user()?.name?.trim() ?? '');
-  private activeRoom: string | null = null;
+  protected readonly activeConversation = computed<ConversationResponse | null>(() => {
+    const roomId = this.roomId();
+    if (roomId === null) return null;
+    return (
+      this.chatStore.conversations().find((conversation) => conversation.roomId === roomId) ?? null
+    );
+  });
+  protected readonly counterpartOnline = computed(() => {
+    const conversation = this.activeConversation();
+    return conversation ? this.chatStore.isOnline(conversation.counterpart.userId) : false;
+  });
+  protected readonly headerTitle = computed(() => {
+    const conversation = this.activeConversation();
+    if (!conversation) return HEADER_FALLBACK;
+    return `${conversation.orderCode} · ${conversation.counterpart.name}`;
+  });
+  protected readonly conversationViews = computed<ConversationView[]>(() => {
+    const activeRoomId = this.roomId();
+    return this.chatStore.conversations().map((conversation) => ({
+      roomId: conversation.roomId,
+      orderCode: conversation.orderCode,
+      counterpartName: conversation.counterpart.name,
+      preview: conversation.lastMessagePreview ?? 'No messages yet',
+      time: formatChatTime(conversation.lastMessageAt),
+      online: this.chatStore.isOnline(conversation.counterpart.userId),
+      active: conversation.roomId === activeRoomId,
+    }));
+  });
+
+  private readonly participantIds = computed(() => {
+    const ids: string[] = [];
+    const current = this.currentUserId();
+    if (current.length > 0) ids.push(current);
+    const counterpartId = this.activeConversation()?.counterpart.userId;
+    if (counterpartId !== null && counterpartId !== undefined) ids.push(String(counterpartId));
+    return ids;
+  });
+
+  private activeRoom: string | null | undefined = undefined;
   private lastSentContent: string | null = null;
 
   protected readonly messageViews = computed<ChatMessageView[]>(() => {
@@ -97,9 +148,14 @@ export class DriverChat implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((frame) => this.handleFrame(frame));
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      const room = params.get('room') ?? DEFAULT_CHAT_ROOM;
-      this.enterRoom(room);
+      this.enterRoom(params.get('room'));
     });
+    this.chatStore.refreshConversations();
+  }
+
+  protected selectConversation(roomId: string): void {
+    if (roomId === this.roomId()) return;
+    void this.router.navigate(['/driver/chat'], { queryParams: { room: roomId } });
   }
 
   protected onDraftInput(event: Event): void {
@@ -114,30 +170,24 @@ export class DriverChat implements OnInit {
     this.sendDraft();
   }
 
-  protected userLabel(userId: string): string {
-    return `User ${userId}`;
-  }
-
-  protected userStatus(userId: string): string {
-    if (userId !== this.currentUserId()) return 'Online';
-    return this.currentUserName() || 'You';
-  }
-
-  private enterRoom(room: string): void {
+  private enterRoom(room: string | null): void {
     if (this.activeRoom === room) return;
     this.activeRoom = room;
     this.roomId.set(room);
     this.messages.set([]);
-    this.onlineUserIds.set([]);
     this.frameError.set(null);
     this.lastSentContent = null;
+    if (room === null) {
+      this.socket.disconnect();
+      return;
+    }
     this.socket.connect(room);
   }
 
   private handleFrame(frame: ServerFrame): void {
     switch (frame.type) {
       case 'ONLINE_USERS':
-        this.onlineUserIds.set(Array.from(new Set(frame.userIds)));
+        this.chatStore.applyRoomOnlineUsers(frame.userIds, this.participantIds());
         break;
       case 'HISTORY':
         this.applyMessageBatch(frame.messages);
@@ -153,7 +203,7 @@ export class DriverChat implements OnInit {
         this.applyMessageBatch([frame.message]);
         break;
       case 'PRESENCE':
-        this.applyPresence(frame);
+        this.chatStore.applyPresence(frame.event, frame.userId);
         break;
       case 'ERROR': {
         this.frameError.set(frame.message.trim() || SEND_FAILED_MESSAGE);
@@ -188,15 +238,6 @@ export class DriverChat implements OnInit {
     if (!changed) return false;
     this.messages.set([...byId.values()].sort(compareChatMessages));
     return true;
-  }
-
-  private applyPresence(frame: PresenceFrame): void {
-    this.onlineUserIds.update((ids) => {
-      if (frame.event === 'ONLINE') {
-        return ids.includes(frame.userId) ? ids : [...ids, frame.userId];
-      }
-      return ids.includes(frame.userId) ? ids.filter((id) => id !== frame.userId) : ids;
-    });
   }
 
   private sendDraft(): void {

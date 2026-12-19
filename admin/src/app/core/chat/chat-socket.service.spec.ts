@@ -14,7 +14,8 @@ import {
   PresenceFrame,
   ServerMessageFrame,
 } from './chat.models';
-import { ChatSocketService, computeReconnectDelay } from './chat-socket.service';
+import { ChatSocketService } from './chat-socket.service';
+import { computeReconnectDelay } from './reconnect.util';
 import { FakeWebSocket } from './testing/fake-websocket';
 
 const TICKETS_URL = `${environment.apiBaseUrl}/api/chat/tickets`;
@@ -23,7 +24,7 @@ const WS_BASE = environment.apiBaseUrl.replace(/^http/, 'ws');
 function chatMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
   return {
     id: 'm1',
-    roomId: 'general',
+    roomId: 'o42a1d3',
     senderId: '2',
     content: 'Hello',
     sentAt: '2026-12-18T14:03:22.123Z',
@@ -34,7 +35,7 @@ function chatMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
 function ticketResponse(overrides: Partial<ChatTicketResponse> = {}): ChatTicketResponse {
   return {
     ticket: 'ticket-1',
-    roomId: 'general',
+    roomId: 'o42a1d3',
     expiresInSeconds: 30,
     ...overrides,
   };
@@ -73,7 +74,7 @@ describe('ChatSocketService', () => {
     httpMock.verify({ ignoreCancelled: true });
   });
 
-  const expectTicketRequest = (roomId = 'general') => {
+  const expectTicketRequest = (roomId = 'o42a1d3') => {
     const request = httpMock.expectOne(
       (candidate) => candidate.method === 'POST' && candidate.url === TICKETS_URL,
     );
@@ -81,11 +82,11 @@ describe('ChatSocketService', () => {
     return request;
   };
 
-  const failTicketRequest = (roomId = 'general') => {
+  const failTicketRequest = (roomId = 'o42a1d3') => {
     expectTicketRequest(roomId).flush(null, { status: 500, statusText: 'Server Error' });
   };
 
-  const connect = (roomId = 'general', ticket = 'ticket-1'): FakeWebSocket => {
+  const connect = (roomId = 'o42a1d3', ticket = 'ticket-1'): FakeWebSocket => {
     service.connect(roomId);
     expectTicketRequest(roomId).flush(ticketResponse({ ticket, roomId }));
     return FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
@@ -218,7 +219,7 @@ describe('ChatSocketService', () => {
     vi.useFakeTimers();
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
 
-    const socket1 = connect('general', 'ticket-1');
+    const socket1 = connect('o42a1d3', 'ticket-1');
     socket1.simulateOpen();
     socket1.simulateClose(1011);
     expect(service.connectionState()).toBe('reconnecting');
@@ -226,7 +227,7 @@ describe('ChatSocketService', () => {
     vi.advanceTimersByTime(999);
     httpMock.expectNone(TICKETS_URL);
     vi.advanceTimersByTime(1);
-    expectTicketRequest('general').flush(ticketResponse({ ticket: 'ticket-2' }));
+    expectTicketRequest('o42a1d3').flush(ticketResponse({ ticket: 'ticket-2' }));
     expect(FakeWebSocket.instances).toHaveLength(2);
     expect(FakeWebSocket.instances[1].url).toContain('ticket=ticket-2');
     expect(service.connectionState()).toBe('reconnecting');
@@ -238,7 +239,7 @@ describe('ChatSocketService', () => {
     vi.advanceTimersByTime(999);
     httpMock.expectNone(TICKETS_URL);
     vi.advanceTimersByTime(1);
-    expectTicketRequest('general').flush(ticketResponse({ ticket: 'ticket-3' }));
+    expectTicketRequest('o42a1d3').flush(ticketResponse({ ticket: 'ticket-3' }));
     expect(FakeWebSocket.instances).toHaveLength(3);
   });
 
@@ -246,33 +247,33 @@ describe('ChatSocketService', () => {
     vi.useFakeTimers();
     vi.spyOn(Math, 'random').mockReturnValue(0.5);
 
-    service.connect('general');
+    service.connect('o42a1d3');
 
-    failTicketRequest('general'); // attempt 1 fails, retry after 1 s
+    failTicketRequest('o42a1d3'); // attempt 1 fails, retry after 1 s
     expect(service.connectionState()).toBe('reconnecting');
     vi.advanceTimersByTime(999);
     httpMock.expectNone(TICKETS_URL);
     vi.advanceTimersByTime(1);
 
-    failTicketRequest('general'); // attempt 2 fails, retry after 2 s
+    failTicketRequest('o42a1d3'); // attempt 2 fails, retry after 2 s
     expect(service.connectionState()).toBe('reconnecting');
     vi.advanceTimersByTime(1_999);
     httpMock.expectNone(TICKETS_URL);
     vi.advanceTimersByTime(1);
 
-    failTicketRequest('general'); // attempt 3 fails, retry after 4 s
+    failTicketRequest('o42a1d3'); // attempt 3 fails, retry after 4 s
     expect(service.connectionState()).toBe('reconnecting');
     vi.advanceTimersByTime(3_999);
     httpMock.expectNone(TICKETS_URL);
     vi.advanceTimersByTime(1);
 
-    failTicketRequest('general'); // attempt 4 fails, retry after 8 s
+    failTicketRequest('o42a1d3'); // attempt 4 fails, retry after 8 s
     expect(service.connectionState()).toBe('reconnecting');
     vi.advanceTimersByTime(7_999);
     httpMock.expectNone(TICKETS_URL);
     vi.advanceTimersByTime(1);
 
-    failTicketRequest('general'); // attempt 5 fails, no more retries
+    failTicketRequest('o42a1d3'); // attempt 5 fails, no more retries
     expect(service.connectionState()).toBe('offline');
     vi.advanceTimersByTime(120_000);
     httpMock.expectNone(TICKETS_URL);
@@ -308,7 +309,7 @@ describe('ChatSocketService', () => {
     ]);
     expect(service.connectionState()).toBe('reconnecting');
     vi.advanceTimersByTime(1_000);
-    expectTicketRequest('general').flush(ticketResponse({ ticket: 'ticket-2' }));
+    expectTicketRequest('o42a1d3').flush(ticketResponse({ ticket: 'ticket-2' }));
     expect(FakeWebSocket.instances).toHaveLength(2);
   });
 
@@ -352,10 +353,47 @@ describe('ChatSocketService', () => {
     expect(FakeWebSocket.instances).toHaveLength(1);
   });
 
+  it.each([403, 404])(
+    'sets the room unavailable error on ticket %i without reconnecting',
+    (status) => {
+      vi.useFakeTimers();
+      service.connect('o42a1d3');
+      expectTicketRequest('o42a1d3').flush(
+        { title: status === 403 ? 'Forbidden' : 'Not Found', status },
+        { status, statusText: status === 403 ? 'Forbidden' : 'Not Found' },
+      );
+
+      expect(service.connectionState()).toBe('error');
+      expect(service.roomError()).toBe('Chat room is no longer available');
+      vi.advanceTimersByTime(60_000);
+      httpMock.expectNone(TICKETS_URL);
+      expect(FakeWebSocket.instances).toHaveLength(0);
+    },
+  );
+
+  it('emits ERROR 4004 frames and keeps the socket open', () => {
+    const socket = connect();
+    socket.simulateOpen();
+    const errors: ErrorFrame[] = [];
+    service.errors$.subscribe((frame) => errors.push(frame));
+
+    socket.simulateMessage({
+      type: 'ERROR',
+      code: '4004',
+      message: 'Chat room is no longer available',
+    });
+
+    expect(errors).toEqual([
+      { type: 'ERROR', code: '4004', message: 'Chat room is no longer available' },
+    ]);
+    expect(service.connectionState()).toBe('connected');
+    expect(socket.closeCodes).toEqual([]);
+  });
+
   it('stops reconnecting when the ticket endpoint returns 401', () => {
     vi.useFakeTimers();
-    service.connect('general');
-    expectTicketRequest('general').flush(null, {
+    service.connect('o42a1d3');
+    expectTicketRequest('o42a1d3').flush(null, {
       status: 401,
       statusText: 'Unauthorized',
     });
@@ -385,8 +423,8 @@ describe('ChatSocketService', () => {
   });
 
   it('cancels a pending ticket request on disconnect', () => {
-    service.connect('general');
-    const request = expectTicketRequest('general');
+    service.connect('o42a1d3');
+    const request = expectTicketRequest('o42a1d3');
     service.disconnect();
 
     expect(request.cancelled).toBe(true);
@@ -412,8 +450,8 @@ describe('ChatSocketService', () => {
 
   it('clears a pending reconnect timer on disconnect', () => {
     vi.useFakeTimers();
-    service.connect('general');
-    failTicketRequest('general');
+    service.connect('o42a1d3');
+    failTicketRequest('o42a1d3');
     expect(service.connectionState()).toBe('reconnecting');
 
     service.disconnect();

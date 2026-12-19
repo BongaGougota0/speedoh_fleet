@@ -6,8 +6,14 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import {
+  ActivatedRoute,
+  ParamMap,
+  Router,
+  convertToParamMap,
+  provideRouter,
+} from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 import { environment } from '../../../../environments/environment';
 import { AUTH_TOKEN_STORAGE_KEY } from '../../../core/auth/auth.models';
@@ -17,8 +23,10 @@ import { HEARTBEAT_INTERVAL_MS } from '../../../core/chat/chat-socket.service';
 import {
   CHAT_CONTENT_TOO_LONG_MESSAGE,
   ChatMessage,
+  ConversationResponse,
   TicketResponse,
 } from '../../../core/chat/chat.models';
+import { PresenceStore } from '../../../core/presence/presence.store';
 import { PortalShell } from '../../../shared/portal-shell/portal-shell';
 import { DriverChat, ROOM_ERROR_MESSAGE } from './driver-chat';
 
@@ -33,7 +41,9 @@ vi.mock('sweetalert2', () => {
 });
 
 const TICKETS_URL = `${environment.apiBaseUrl}/api/chat/tickets`;
+const CONVERSATIONS_URL = `${environment.apiBaseUrl}/api/chat/conversations`;
 const WS_BASE = environment.apiBaseUrl.replace(/^http/, 'ws');
+const ROOM_ID = 'o42a1d3';
 
 class FakeWebSocket {
   static instances: FakeWebSocket[] = [];
@@ -110,7 +120,7 @@ function chatMessage(
   senderId: string,
   content: string,
   sentAt: string,
-  roomId = 'general',
+  roomId = ROOM_ID,
 ): ChatMessage {
   return { id, roomId, senderId, content, sentAt };
 }
@@ -140,6 +150,8 @@ interface ChatContext {
   root: HTMLElement;
   httpMock: HttpTestingController;
   navigate: ReturnType<typeof vi.spyOn>;
+  queryParams: BehaviorSubject<ParamMap>;
+  presenceStore: PresenceStore;
 }
 
 describe('DriverChat', () => {
@@ -176,7 +188,11 @@ describe('DriverChat', () => {
     activeHttpMock = null;
   });
 
-  async function createChat(queryParams: Record<string, string> = {}): Promise<ChatContext> {
+  async function createChat(
+    queryParams: Record<string, string> = { room: ROOM_ID },
+    options: { conversations?: ConversationResponse[]; flushConversations?: boolean } = {},
+  ): Promise<ChatContext> {
+    const queryParams$ = new BehaviorSubject<ParamMap>(convertToParamMap(queryParams));
     await TestBed.configureTestingModule({
       imports: [DriverChatHost],
       providers: [
@@ -185,7 +201,7 @@ describe('DriverChat', () => {
         provideHttpClientTesting(),
         {
           provide: ActivatedRoute,
-          useValue: { queryParamMap: of(convertToParamMap(queryParams)) },
+          useValue: { queryParamMap: queryParams$.asObservable() },
         },
       ],
     }).compileComponents();
@@ -193,11 +209,24 @@ describe('DriverChat', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const fixture = TestBed.createComponent(DriverChatHost);
     fixture.detectChanges();
+    if (options.flushConversations !== false) {
+      httpMock
+        .expectOne((request) => request.method === 'GET' && request.url === CONVERSATIONS_URL)
+        .flush(options.conversations ?? []);
+      fixture.detectChanges();
+    }
     await fixture.whenStable();
     activeFixture = fixture;
     activeHttpMock = httpMock;
     const root = fixture.nativeElement as HTMLElement;
-    return { fixture, root, httpMock, navigate };
+    return {
+      fixture,
+      root,
+      httpMock,
+      navigate,
+      queryParams: queryParams$,
+      presenceStore: TestBed.inject(PresenceStore),
+    };
   }
 
   function expectTicketRequest(httpMock: HttpTestingController): TestRequest {
@@ -206,7 +235,7 @@ describe('DriverChat', () => {
     );
   }
 
-  function openChat(ctx: ChatContext, roomId = 'general', ticketValue = 'ticket-1'): FakeWebSocket {
+  function openChat(ctx: ChatContext, roomId = ROOM_ID, ticketValue = 'ticket-1'): FakeWebSocket {
     const request = expectTicketRequest(ctx.httpMock);
     expect(request.request.body).toEqual({ roomId });
     request.flush({
@@ -246,7 +275,7 @@ describe('DriverChat', () => {
   };
 
   it('renders inside the driver portal shell with Chat active', async () => {
-    const ctx = await createChat();
+    const ctx = await createChat({});
 
     expect(ctx.root.querySelector('.sidebar .brand')?.textContent).toContain('Speedoh Driver');
     const chatLink = ctx.root.querySelector<HTMLAnchorElement>('.menu a[href="/driver/chat"]');
@@ -260,12 +289,27 @@ describe('DriverChat', () => {
     expect(ctx.root.querySelector('.toolbar h2')?.textContent?.trim()).toBe('Chat');
   });
 
-  it('requests a ticket with existing auth, connects to general, and shows connection state', async () => {
-    const ctx = await createChat();
+  it('shows the conversation panel and no-room prompt without requesting a ticket or socket', async () => {
+    const ctx = await createChat({});
 
-    expect(normalizedText(ctx.root.querySelector('.thread-title strong'))).toBe('general');
-    expect(normalizedText(ctx.root.querySelector('.conversation-panel-header strong'))).toBe(
-      'general',
+    expect(normalizedText(ctx.root.querySelector('.conversation-empty'))).toBe(
+      'No conversations yet.',
+    );
+    expect(normalizedText(ctx.root.querySelector('.thread-empty'))).toContain(
+      'Select a conversation to start chatting.',
+    );
+    expect(ctx.root.querySelector('.thread-header')).toBeNull();
+    expect(ctx.root.querySelector('.composer')).toBeNull();
+    ctx.httpMock.expectNone(TICKETS_URL);
+    expect(FakeWebSocket.instances).toHaveLength(0);
+  });
+
+  it('requests a ticket for the room query parameter with existing auth and shows connection state', async () => {
+    const ctx = await createChat({ room: ROOM_ID });
+
+    expect(normalizedText(ctx.root.querySelector('.thread-title strong'))).toBe('Conversation');
+    expect(normalizedText(ctx.root.querySelector('.conversation-panel-header span'))).toBe(
+      'Conversations',
     );
     expect(normalizedText(ctx.root.querySelector('.connection-state'))).toBe('connecting');
     expect(ctx.root.querySelector('.thread-messages')?.getAttribute('aria-live')).toBe('polite');
@@ -275,17 +319,17 @@ describe('DriverChat', () => {
     expect(sendButton(ctx.root).getAttribute('aria-label')).toBe('Send message');
     expect(sendButton(ctx.root).disabled).toBe(true);
     expect(ctx.root.querySelector('.conversation-empty')?.textContent).toContain(
-      'No one is online yet',
+      'No conversations yet.',
     );
 
     const request = expectTicketRequest(ctx.httpMock);
-    expect(request.request.body).toEqual({ roomId: 'general' });
+    expect(request.request.body).toEqual({ roomId: ROOM_ID });
     expect(request.request.headers.get('Authorization')).toBe(`Bearer ${seededToken}`);
-    request.flush({ ticket: 'ticket-1', roomId: 'general', expiresInSeconds: 30 });
+    request.flush({ ticket: 'ticket-1', roomId: ROOM_ID, expiresInSeconds: 30 });
 
     expect(FakeWebSocket.instances).toHaveLength(1);
     const socket = FakeWebSocket.last();
-    expect(socket.url).toBe(`${WS_BASE}/chat?room=general&ticket=ticket-1`);
+    expect(socket.url).toBe(`${WS_BASE}/chat?room=${ROOM_ID}&ticket=ticket-1`);
     expect(normalizedText(ctx.root.querySelector('.connection-state'))).toBe('connecting');
 
     socket.emitOpen();
@@ -294,13 +338,36 @@ describe('DriverChat', () => {
   });
 
   it('uses a valid room query parameter for the ticket and socket URL', async () => {
-    const ctx = await createChat({ room: 'dispatch_1' });
+    const roomId = 'o43a2d7';
+    const ctx = await createChat({ room: roomId });
 
-    expect(normalizedText(ctx.root.querySelector('.thread-title strong'))).toBe('dispatch_1');
+    expect(normalizedText(ctx.root.querySelector('.thread-title strong'))).toBe('Conversation');
     const request = expectTicketRequest(ctx.httpMock);
-    expect(request.request.body).toEqual({ roomId: 'dispatch_1' });
-    request.flush({ ticket: 'ticket-room', roomId: 'dispatch_1', expiresInSeconds: 30 });
-    expect(FakeWebSocket.last().url).toBe(`${WS_BASE}/chat?room=dispatch_1&ticket=ticket-room`);
+    expect(request.request.body).toEqual({ roomId });
+    request.flush({ ticket: 'ticket-room', roomId, expiresInSeconds: 30 });
+    expect(FakeWebSocket.last().url).toBe(`${WS_BASE}/chat?room=${roomId}&ticket=ticket-room`);
+  });
+
+  it('resets messages and reconnects when the room query changes', async () => {
+    const ctx = await createChat({ room: ROOM_ID });
+    const firstSocket = openChat(ctx, ROOM_ID);
+    pushFrame(ctx, firstSocket, {
+      type: 'HISTORY',
+      messages: [chatMessage('m1', '9', 'Old room', '2026-12-18T10:00:00.000Z')],
+    });
+    expect(ctx.root.querySelectorAll('.message')).toHaveLength(1);
+
+    const nextRoom = 'o43a2d7';
+    ctx.queryParams.next(convertToParamMap({ room: nextRoom }));
+    ctx.fixture.detectChanges();
+
+    expect(firstSocket.close).toHaveBeenCalledWith(1_000);
+    expect(ctx.root.querySelectorAll('.message')).toHaveLength(0);
+    expect(normalizedText(ctx.root.querySelector('.connection-state'))).toBe('connecting');
+    const request = expectTicketRequest(ctx.httpMock);
+    expect(request.request.body).toEqual({ roomId: nextRoom });
+    request.flush({ ticket: 'ticket-2', roomId: nextRoom, expiresInSeconds: 30 });
+    expect(FakeWebSocket.last().url).toBe(`${WS_BASE}/chat?room=${nextRoom}&ticket=ticket-2`);
   });
 
   it.each(['bad room!', '', 'a'.repeat(65)])(
@@ -316,6 +383,30 @@ describe('DriverChat', () => {
       );
       expect(sendButton(ctx.root).disabled).toBe(true);
       expect(ctx.navigate).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([403, 404])(
+    'shows the room error without reconnecting when the ticket request returns %i',
+    async (status) => {
+      const ctx = await createChat({ room: ROOM_ID });
+      vi.useFakeTimers();
+      expectTicketRequest(ctx.httpMock).flush(
+        { title: status === 403 ? 'Forbidden' : 'Not Found', status, detail: 'Access denied' },
+        { status, statusText: status === 403 ? 'Forbidden' : 'Not Found' },
+      );
+      ctx.fixture.detectChanges();
+
+      expect(normalizedText(ctx.root.querySelector('.connection-state'))).toBe('error');
+      expect(normalizedText(ctx.root.querySelector('.composer-error'))).toContain(
+        ROOM_ERROR_MESSAGE,
+      );
+      expect(sendButton(ctx.root).disabled).toBe(true);
+      expect(ctx.navigate).not.toHaveBeenCalled();
+      ctx.httpMock.expectNone(TICKETS_URL);
+      vi.advanceTimersByTime(60_000);
+      ctx.httpMock.expectNone(TICKETS_URL);
+      expect(FakeWebSocket.instances).toHaveLength(0);
     },
   );
 
@@ -445,37 +536,21 @@ describe('DriverChat', () => {
     expect(ctx.root.querySelectorAll('.message')).toHaveLength(0);
   });
 
-  it('updates the online users list from ONLINE_USERS and PRESENCE idempotently', async () => {
+  it('forwards ONLINE_USERS and PRESENCE frames to the presence store idempotently', async () => {
     const ctx = await createChat();
     const socket = openChat(ctx);
-    expect(ctx.root.querySelectorAll('.conversation-item')).toHaveLength(0);
-    expect(ctx.root.querySelector('.conversation-empty')).not.toBeNull();
+    expect(ctx.presenceStore.onlineUserIds()).toEqual([]);
 
     pushFrame(ctx, socket, { type: 'ONLINE_USERS', userIds: ['7', '9'] });
-    let items = Array.from(ctx.root.querySelectorAll('.conversation-item'));
-    expect(items).toHaveLength(2);
-    expect(normalizedText(items[0])).toContain('User 7');
-    expect(normalizedText(items[0])).toContain('Lerato Mokoena');
-    expect(normalizedText(items[1])).toContain('User 9');
-    expect(normalizedText(items[1])).toContain('Online');
-    expect(ctx.root.querySelector('.conversation-empty')).toBeNull();
+    expect(ctx.presenceStore.onlineUserIds()).toEqual(['7', '9']);
 
     pushFrame(ctx, socket, { type: 'PRESENCE', event: 'ONLINE', userId: '10' });
     pushFrame(ctx, socket, { type: 'PRESENCE', event: 'ONLINE', userId: '10' });
-    items = Array.from(ctx.root.querySelectorAll('.conversation-item'));
-    expect(items.map((item) => normalizedText(item.querySelector('strong')))).toEqual([
-      'User 7',
-      'User 9',
-      'User 10',
-    ]);
+    expect(ctx.presenceStore.onlineUserIds()).toEqual(['7', '9', '10']);
 
     pushFrame(ctx, socket, { type: 'PRESENCE', event: 'OFFLINE', userId: '9' });
     pushFrame(ctx, socket, { type: 'PRESENCE', event: 'OFFLINE', userId: '9' });
-    items = Array.from(ctx.root.querySelectorAll('.conversation-item'));
-    expect(items.map((item) => normalizedText(item.querySelector('strong')))).toEqual([
-      'User 7',
-      'User 10',
-    ]);
+    expect(ctx.presenceStore.onlineUserIds()).toEqual(['7', '10']);
   });
 
   it('shows ERROR frames near the composer without closing the connection', async () => {
@@ -517,6 +592,29 @@ describe('DriverChat', () => {
     );
     expect(sendButton(ctx.root).disabled).toBe(false);
     expect(ctx.root.querySelectorAll('.message')).toHaveLength(0);
+  });
+
+  it('shows ERROR 4004 near the composer, keeps the socket open, and restores the rejected draft', async () => {
+    const ctx = await createChat();
+    const socket = openChat(ctx);
+    const input = typeMessage(ctx.root, '  Late message  ');
+    ctx.fixture.detectChanges();
+    submitComposer(ctx.root);
+    ctx.fixture.detectChanges();
+    expect(socket.sentFrames()).toEqual([{ type: 'MESSAGE', content: 'Late message' }]);
+
+    pushFrame(ctx, socket, {
+      type: 'ERROR',
+      code: '4004',
+      message: 'Chat room is no longer available',
+    });
+
+    expect(normalizedText(ctx.root.querySelector('.composer-error'))).toBe(
+      'Chat room is no longer available',
+    );
+    expect(input.value).toBe('Late message');
+    expect(normalizedText(ctx.root.querySelector('.connection-state'))).toBe('connected');
+    expect(socket.close).not.toHaveBeenCalled();
   });
 
   it('clears last sent tracking on echo and never overwrites a non-empty draft on ERROR', async () => {

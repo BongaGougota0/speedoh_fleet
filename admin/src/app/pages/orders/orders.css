@@ -8,6 +8,16 @@
   color: var(--muted);
 }
 
+.chat-action {
+  position: relative;
+}
+
+.chat-action .online-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+
 .error-state {
   display: grid;
   gap: 12px;

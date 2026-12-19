@@ -7,6 +7,7 @@ import Swal from 'sweetalert2';
 import { environment } from '../../../environments/environment';
 import { authInterceptor } from '../../core/auth/auth.interceptor';
 import { Driver } from '../../core/fleet/fleet.models';
+import { PresenceStore } from '../../core/presence/presence.store';
 import {
   OrderDetailResponse,
   OrderPageResponse,
@@ -26,6 +27,8 @@ vi.mock('sweetalert2', () => {
 
 const ORDERS_URL = `${environment.apiBaseUrl}/api/orders`;
 const DRIVERS_URL = `${environment.apiBaseUrl}/api/drivers`;
+const ROOMS_URL = `${environment.apiBaseUrl}/api/chat/rooms`;
+const CONVERSATIONS_URL = `${environment.apiBaseUrl}/api/chat/conversations`;
 
 const drivers: Driver[] = [
   { id: 1, name: 'Sipho Ndlovu' },
@@ -41,6 +44,8 @@ function order(overrides: Partial<OrderResponse> = {}): OrderResponse {
     total: 1350,
     paymentMethodName: 'PayFast',
     createdAt: '2026-02-01T08:00:00',
+    driverId: 2,
+    driverName: 'Lerato Mokoena',
     ...overrides,
   };
 }
@@ -576,22 +581,154 @@ describe('Orders', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('navigates to /chat from every row including cancelled rows without HTTP', () => {
+  it('disables the chat icon for unassigned and cancelled orders with explanatory titles', () => {
     ordersRequest({ page: '0', size: '10' }).flush(
-      pageOf([order({ id: 5 }), order({ id: 6, code: 'SH0006', status: 'cancelled' })]),
+      pageOf([
+        order({ id: 5, driverId: null, driverName: null }),
+        order({ id: 6, code: 'SH0006', status: 'cancelled', driverId: 2 }),
+      ]),
     );
     fixture.detectChanges();
-    const { showModal } = stubOrderModal();
 
-    rowButton(5, 'Chat').click();
-    rowButton(6, 'Chat').click();
+    const unassigned = rowButton(5, 'Chat');
+    expect(unassigned.disabled).toBe(true);
+    expect(unassigned.getAttribute('title')).toBe('Assign a driver to start a chat');
+    const cancelled = rowButton(6, 'Chat');
+    expect(cancelled.disabled).toBe(true);
+    expect(cancelled.getAttribute('title')).toBe('Chat unavailable for cancelled orders');
+
+    unassigned.click();
+    cancelled.click();
     fixture.detectChanges();
 
-    expect(navigate).toHaveBeenCalledTimes(2);
-    expect(navigate).toHaveBeenNthCalledWith(1, ['/chat']);
-    expect(navigate).toHaveBeenNthCalledWith(2, ['/chat']);
-    expect(showModal).not.toHaveBeenCalled();
-    httpMock.expectNone((request) => request.url === ORDERS_URL || request.url === DRIVERS_URL);
+    httpMock.expectNone(ROOMS_URL);
+    httpMock.expectNone(CONVERSATIONS_URL);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('creates a room, refreshes conversations and navigates to the room query on chat click', () => {
+    ordersRequest({ page: '0', size: '10' }).flush(pageOf([order({ id: 5 })]));
+    fixture.detectChanges();
+
+    const button = rowButton(5, 'Chat');
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('title')).toBe('Message driver');
+    button.click();
+    fixture.detectChanges();
+
+    const post = httpMock.expectOne(
+      (request) => request.method === 'POST' && request.url === ROOMS_URL,
+    );
+    expect(post.request.body).toEqual({ orderId: 5 });
+    expect(rowButton(5, 'Chat').disabled).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+
+    post.flush({
+      roomId: 'o5a1d2',
+      orderId: 5,
+      orderCode: 'SH0005',
+      counterpart: { userId: 2, name: 'Lerato Mokoena', role: 'driver' },
+      counterpartOnline: false,
+      createdAt: '2026-12-18T13:00:00Z',
+    });
+    fixture.detectChanges();
+
+    expect(rowButton(5, 'Chat').disabled).toBe(false);
+    const conversations = httpMock.expectOne(
+      (request) => request.method === 'GET' && request.url === CONVERSATIONS_URL,
+    );
+    expect(navigate).toHaveBeenCalledWith(['/chat'], { queryParams: { room: 'o5a1d2' } });
+    conversations.flush([]);
+  });
+
+  it('shows the ProblemDetail toast and stays on the page when opening chat fails', () => {
+    ordersRequest({ page: '0', size: '10' }).flush(pageOf([order({ id: 5 })]));
+    fixture.detectChanges();
+
+    rowButton(5, 'Chat').click();
+    fixture.detectChanges();
+    httpMock
+      .expectOne((request) => request.method === 'POST' && request.url === ROOMS_URL)
+      .flush(
+        { title: 'Conflict', status: 409, detail: 'Driver is no longer assigned' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    fixture.detectChanges();
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(rowButton(5, 'Chat').disabled).toBe(false);
+    expect(fire).toHaveBeenCalledWith(
+      expect.objectContaining({
+        toast: true,
+        icon: 'error',
+        titleText: 'Driver is no longer assigned',
+      }),
+    );
+    httpMock.expectNone(CONVERSATIONS_URL);
+  });
+
+  it('uses the fallback chat error toast and leaves 401 handling to the interceptor', () => {
+    ordersRequest({ page: '0', size: '10' }).flush(
+      pageOf([order({ id: 5 }), order({ id: 6, code: 'SH0006' })]),
+    );
+    fixture.detectChanges();
+
+    rowButton(5, 'Chat').click();
+    fixture.detectChanges();
+    httpMock
+      .expectOne((request) => request.method === 'POST' && request.url === ROOMS_URL)
+      .flush(
+        { title: 'Internal Server Error', status: 500 },
+        { status: 500, statusText: 'Internal Server Error' },
+      );
+    fixture.detectChanges();
+
+    expect(fire).toHaveBeenCalledWith(
+      expect.objectContaining({
+        icon: 'error',
+        titleText: 'Could not open chat. Please try again.',
+      }),
+    );
+    expect(navigate).not.toHaveBeenCalled();
+
+    rowButton(6, 'Chat').click();
+    fixture.detectChanges();
+    httpMock
+      .expectOne((request) => request.method === 'POST' && request.url === ROOMS_URL)
+      .flush(
+        { title: 'Unauthorized', status: 401, detail: 'Invalid or expired token' },
+        { status: 401, statusText: 'Unauthorized' },
+      );
+    fixture.detectChanges();
+
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(['/login']);
+    expect(fire).toHaveBeenCalledWith(
+      expect.objectContaining({
+        icon: 'warning',
+        titleText: 'Your session has expired. Please log in again.',
+      }),
+    );
+    expect(fire).not.toHaveBeenCalledWith(
+      expect.objectContaining({ icon: 'error', titleText: 'Invalid or expired token' }),
+    );
+    httpMock.expectNone(CONVERSATIONS_URL);
+  });
+
+  it('shows the driver online dot only while the assigned driver is online', () => {
+    ordersRequest({ page: '0', size: '10' }).flush(pageOf([order({ id: 5, driverId: 2 })]));
+    fixture.detectChanges();
+
+    expect(rowButton(5, 'Chat').querySelector('.online-dot')).toBeNull();
+
+    const store = TestBed.inject(PresenceStore);
+    store.applyPresence('ONLINE', '2');
+    fixture.detectChanges();
+    expect(rowButton(5, 'Chat').querySelector('.online-dot')).not.toBeNull();
+
+    store.applyPresence('OFFLINE', '2');
+    fixture.detectChanges();
+    expect(rowButton(5, 'Chat').querySelector('.online-dot')).toBeNull();
   });
 
   it('opens the view modal with parallel detail and driver loading, placeholder slider and all fields', () => {

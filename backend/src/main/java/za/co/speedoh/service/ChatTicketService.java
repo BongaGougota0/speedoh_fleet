@@ -8,13 +8,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import za.co.speedoh.chat.ChatKeys;
 import za.co.speedoh.chat.ChatValidation;
+import za.co.speedoh.chat.TicketTokens;
 import za.co.speedoh.chat.model.ChatTicketPayload;
 import za.co.speedoh.config.ChatProperties;
 import za.co.speedoh.dto.ChatTicketResponse;
 import za.co.speedoh.exceptions.ChatStorageException;
 
-import java.security.SecureRandom;
-import java.util.Base64;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -22,25 +21,27 @@ import java.util.Optional;
 public class ChatTicketService {
 
     private static final Logger log = LoggerFactory.getLogger(ChatTicketService.class);
-    private static final int TICKET_BYTES = 32;
 
     private final RedissonClient redissonClient;
     private final ObjectMapper objectMapper;
     private final ChatProperties chatProperties;
-    private final SecureRandom secureRandom = new SecureRandom();
+    private final ChatRoomService chatRoomService;
 
     public ChatTicketService(RedissonClient redissonClient,
                              ObjectMapper objectMapper,
-                             ChatProperties chatProperties) {
+                             ChatProperties chatProperties,
+                             ChatRoomService chatRoomService) {
         this.redissonClient = redissonClient;
         this.objectMapper = objectMapper;
         this.chatProperties = chatProperties;
+        this.chatRoomService = chatRoomService;
     }
 
     public ChatTicketResponse issueTicket(String userId, String roomId) {
         ChatValidation.requireValidUserId(userId);
         ChatValidation.requireValidRoomId(roomId);
-        var ticket = generateTicket();
+        chatRoomService.requireTicketAccess(userId, roomId);
+        var ticket = TicketTokens.generate();
         var payload = new ChatTicketPayload(userId, roomId);
         var payloadJson = serialize(payload);
         try {
@@ -81,14 +82,6 @@ public class ChatTicketService {
             log.warn("Discarded malformed chat ticket payload");
             return Optional.empty();
         }
-    }
-
-    private String generateTicket() {
-        var bytes = new byte[TICKET_BYTES];
-        secureRandom.nextBytes(bytes);
-        return Base64.getUrlEncoder()
-                .withoutPadding()
-                .encodeToString(bytes);
     }
 
     private String serialize(ChatTicketPayload payload) {
