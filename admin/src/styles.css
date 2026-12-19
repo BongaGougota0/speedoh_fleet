@@ -244,3 +244,36 @@ body:has(.modal[open]){overflow:hidden}
 .swal2-popup.swal2-toast .swal2-title {
   color: var(--text);
 }
+
+/* ---------- Live tracking ---------- */
+.fleet-radius {
+  stroke: var(--blue);
+  fill: var(--blue);
+  fill-opacity: 0.08;
+  stroke-width: 2;
+}
+
+.fleet-marker {
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--orange);
+  color: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
+.fleet-popup {
+  display: grid;
+  gap: 2px;
+  min-width: 120px;
+}
+
+.fleet-popup strong {
+  color: var(--text);
+}
+
+.fleet-popup small {
+  color: var(--muted);
+}

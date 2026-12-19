@@ -1,7 +1,21 @@
 <app-dashboard-shell active="live-tracking">
   <div class="toolbar">
     <h2>Live tracking</h2>
+    <span
+      class="badge fleet-status"
+      role="status"
+      aria-live="polite"
+      [attr.data-state]="statusState()"
+    >
+      <span class="status-dot" aria-hidden="true"></span>
+      {{ statusLabel() }}
+    </span>
   </div>
+
+  @if (errorMessage(); as error) {
+    <p class="field-error fleet-error" role="alert">{{ error }}</p>
+  }
+
   <div class="card map-card">
     <div
       id="mapContainer"
@@ -10,5 +24,28 @@
       role="region"
       aria-label="Live vehicle map"
     ></div>
+
+    @if (loading()) {
+      <div class="map-overlay" role="status" aria-live="polite">
+        <div class="map-notice">
+          <i class="fa-solid fa-satellite-dish" aria-hidden="true"></i>
+          <p>Connecting to live fleet…</p>
+        </div>
+      </div>
+    } @else if (unavailable()) {
+      <div class="map-overlay" role="status" aria-live="polite">
+        <div class="map-notice">
+          <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+          <p>Live fleet locations are unavailable.</p>
+        </div>
+      </div>
+    } @else if (empty()) {
+      <div class="map-overlay" role="status" aria-live="polite">
+        <div class="map-notice">
+          <i class="fa-solid fa-truck" aria-hidden="true"></i>
+          <p>No drivers in this area.</p>
+        </div>
+      </div>
+    }
   </div>
 </app-dashboard-shell>

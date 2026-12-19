@@ -130,6 +130,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/chat/**", "/api/presence/**").hasAnyRole("ADMIN", "DRIVER")
                         .requestMatchers("/api/client/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/driver/**").hasRole("DRIVER")
+                        .requestMatchers("/api/fleet/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").hasRole("ADMIN")
                         .anyRequest().permitAll())
                 .exceptionHandling(exceptions -> exceptions

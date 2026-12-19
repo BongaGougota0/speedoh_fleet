@@ -23,6 +23,7 @@ import za.co.speedoh.exceptions.AccountAccessDeniedException;
 import za.co.speedoh.exceptions.ChatAccessDeniedException;
 import za.co.speedoh.exceptions.ChatStorageException;
 import za.co.speedoh.exceptions.DuplicateResourceException;
+import za.co.speedoh.exceptions.FleetStorageException;
 import za.co.speedoh.exceptions.InvalidChatRoomException;
 import za.co.speedoh.exceptions.InvalidBookingDateException;
 import za.co.speedoh.exceptions.InvalidCredentialsException;
@@ -99,6 +100,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ChatStorageException.class)
     public ProblemDetail handleChatStorageFailure(ChatStorageException ex) {
         log.error("Chat storage failure", ex);
+        return genericServerErrorProblem();
+    }
+
+    @ExceptionHandler(FleetStorageException.class)
+    public ProblemDetail handleFleetStorageFailure(FleetStorageException ex) {
+        log.error("Fleet storage failure", ex);
         return genericServerErrorProblem();
     }
 
