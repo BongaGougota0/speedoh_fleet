@@ -14,8 +14,26 @@
   border-right: 1px solid var(--line);
 }
 
+.conversation-panel-header {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.conversation-panel-header span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .conversation-list {
   display: grid;
+}
+
+.conversation-empty {
+  padding: 14px 16px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .conversation-item {
@@ -28,14 +46,23 @@
   border-bottom: 1px solid var(--line);
   background: transparent;
   text-align: left;
-  cursor: default;
+  cursor: pointer;
+}
+
+.conversation-item:hover {
+  background: var(--bg);
 }
 
 .conversation-item.active {
   background: var(--tint);
 }
 
+.conversation-item.active:hover {
+  background: var(--tint);
+}
+
 .conversation-avatar {
+  position: relative;
   display: grid;
   place-items: center;
   flex: 0 0 40px;
@@ -45,6 +72,12 @@
   background: var(--navy);
   color: var(--accent-soft);
   font-size: 16px;
+}
+
+.avatar-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
 }
 
 .conversation-body {
@@ -103,13 +136,38 @@
   gap: 2px;
 }
 
-.thread-title span {
+.thread-title strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.connection-state {
   color: var(--muted);
   font-size: 12px;
 }
 
+.connection-state[data-state='error'] {
+  color: var(--danger);
+}
+
 .thread-header > i {
   color: var(--muted);
+}
+
+.thread-empty {
+  grid-row: 1 / -1;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 12px;
+  padding: 32px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.thread-empty i {
+  font-size: 32px;
 }
 
 .thread-messages {
@@ -159,12 +217,22 @@
   font-size: 11px;
 }
 
+.composer-panel {
+  border-top: 1px solid var(--line);
+}
+
+.composer-error {
+  margin: 0;
+  padding: 10px 18px 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+
 .composer {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 14px 18px;
-  border-top: 1px solid var(--line);
 }
 
 .composer .control {
@@ -176,6 +244,11 @@
   background: var(--bg);
   color: var(--muted);
   cursor: not-allowed;
+}
+
+.composer .btn:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
 }
 
 @media (max-width: 760px) {

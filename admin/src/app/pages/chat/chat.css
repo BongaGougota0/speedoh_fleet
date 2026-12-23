@@ -14,6 +14,25 @@
   border-right: 1px solid var(--line);
 }
 
+.panel-heading {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-heading span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.panel-heading h3 {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
 .conversation-list {
   display: grid;
 }
@@ -28,7 +47,11 @@
   border-bottom: 1px solid var(--line);
   background: transparent;
   text-align: left;
-  cursor: default;
+  cursor: pointer;
+}
+
+.conversation-item:hover {
+  background: var(--bg);
 }
 
 .conversation-item.active {
@@ -36,6 +59,7 @@
 }
 
 .conversation-avatar {
+  position: relative;
   display: grid;
   place-items: center;
   flex: 0 0 40px;
@@ -45,6 +69,12 @@
   background: var(--navy);
   color: var(--accent-soft);
   font-size: 16px;
+}
+
+.avatar-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
 }
 
 .conversation-body {
@@ -89,6 +119,11 @@
   min-width: 0;
 }
 
+.thread-panel.no-room {
+  grid-template-rows: 1fr;
+  place-items: center;
+}
+
 .thread-header {
   display: flex;
   align-items: center;
@@ -106,6 +141,16 @@
 .thread-title span {
   color: var(--muted);
   font-size: 12px;
+}
+
+.thread-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.thread-title .connection-state[data-state='error'] {
+  color: var(--danger);
 }
 
 .thread-header > i {
@@ -159,12 +204,20 @@
   font-size: 11px;
 }
 
+.composer-area {
+  border-top: 1px solid var(--line);
+}
+
+.composer-error {
+  padding: 10px 18px 0;
+  margin: 0;
+}
+
 .composer {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 14px 18px;
-  border-top: 1px solid var(--line);
 }
 
 .composer .control {
@@ -176,6 +229,11 @@
   background: var(--bg);
   color: var(--muted);
   cursor: not-allowed;
+}
+
+.composer .btn:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
 }
 
 @media (max-width: 760px) {

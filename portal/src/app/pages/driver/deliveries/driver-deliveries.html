@@ -39,9 +39,24 @@
             <h3>{{ card.code }}</h3>
             <p class="customer">{{ card.customerName }} · {{ card.customerPhone }}</p>
           </div>
-          <div class="badges">
-            <span [class]="card.deliveryBadgeClass">{{ card.deliveryStatus }}</span>
-            <span class="badge payment-badge">{{ card.paymentStatus }}</span>
+          <div class="delivery-actions">
+            <div class="badges">
+              <span [class]="card.deliveryBadgeClass">{{ card.deliveryStatus }}</span>
+              <span class="badge payment-badge">{{ card.paymentStatus }}</span>
+            </div>
+            <button
+              type="button"
+              class="btn btn-outline btn-sm chat-btn"
+              [disabled]="chatPendingId() === card.id"
+              [attr.aria-label]="'Chat about delivery ' + card.code"
+              [title]="'Chat about delivery ' + card.code"
+              (click)="openChat(card.id)"
+            >
+              <i class="fa-solid fa-comments" aria-hidden="true"></i>
+              @if (card.chatOnline) {
+                <span class="online-dot" aria-hidden="true"></span>
+              }
+            </button>
           </div>
         </header>
 

@@ -3,10 +3,8 @@
   <div class="brand"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i><div>Speedoh Admin<small>version 1.3.00</small></div></div>
   <ul class="menu">
     <li><a href="#"><i class="fa-solid fa-table-columns" aria-hidden="true"></i> Dashboard</a></li>
-    <li><a href="#"><i class="fa-solid fa-image" aria-hidden="true"></i> Banners</a></li>
     <li><a href="#"><i class="fa-solid fa-flag" aria-hidden="true"></i> Zones</a></li>
     <li><a href="#" class="divider"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Package Types</a></li>
-    <li><a href="#"><i class="fa-solid fa-circle-dollar-to-slot" aria-hidden="true"></i> Pricing</a></li>
     <li>
       <details [open]="active() === 'fleet' || active() === 'live-tracking'">
         <summary><i class="fa-solid fa-briefcase" aria-hidden="true"></i> Fleet Management <i class="fa-solid fa-chevron-down end" aria-hidden="true"></i></summary>
@@ -21,11 +19,26 @@
         <summary><i class="fa-solid fa-bag-shopping" aria-hidden="true"></i> Orders <i class="fa-solid fa-chevron-down end" aria-hidden="true"></i></summary>
         <ul class="submenu">
           <li><a routerLink="/orders" [class.active]="active() === 'orders'" [attr.aria-current]="active() === 'orders' ? 'page' : null"><i class="fa-solid fa-bag-shopping" aria-hidden="true"></i> Orders</a></li>
-          <li><a href="#"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i> Refunds</a></li>
-          <li><a href="#"><i class="fa-solid fa-thumbs-up" aria-hidden="true"></i> Reviews</a></li>
           <li><a href="#"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> Delivery Address</a></li>
         </ul>
       </details>
+    </li>
+    <li class="divider">
+      <details [open]="active() === 'automation-create' || active() === 'automation-jobs'">
+        <summary><i class="fa-solid fa-robot" aria-hidden="true"></i> Automation <i class="fa-solid fa-chevron-down end" aria-hidden="true"></i></summary>
+        <ul class="submenu">
+          <li><a routerLink="/automation/create" [class.active]="active() === 'automation-create'" [attr.aria-current]="active() === 'automation-create' ? 'page' : null"><i class="fa-solid fa-plus" aria-hidden="true"></i> Create Automation Test</a></li>
+          <li><a routerLink="/automation/jobs" [class.active]="active() === 'automation-jobs'" [attr.aria-current]="active() === 'automation-jobs' ? 'page' : null"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Reports</a></li>
+        </ul>
+      </details>
+    </li>
+    <li class="divider">
+      <a routerLink="/chat" [class.active]="active() === 'chat'" [attr.aria-current]="active() === 'chat' ? 'page' : null">
+        <i class="fa-solid fa-comments" aria-hidden="true"></i> Chat
+        @if (onlineCounterpartCount() > 0) {
+          <span class="menu-badge" [attr.aria-label]="chatBadgeLabel(onlineCounterpartCount())">{{ onlineCounterpartCount() }}</span>
+        }
+      </a>
     </li>
   </ul>
 </aside>

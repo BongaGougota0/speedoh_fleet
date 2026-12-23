@@ -102,6 +102,9 @@ describe('DriverDeliveries', () => {
   const completeButton = (code: string): HTMLButtonElement | null =>
     cardFor(code).querySelector<HTMLButtonElement>('.delivery-footer button');
 
+  const chatButton = (code: string): HTMLButtonElement | null =>
+    cardFor(code).querySelector<HTMLButtonElement>('.delivery-actions .chat-btn');
+
   const normalizedText = (element: Element | null | undefined): string =>
     (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
@@ -187,7 +190,9 @@ describe('DriverDeliveries', () => {
     expect(summary).toContain('Call on arrival');
     expect(summary).not.toContain('Completed at');
 
-    const pickupStop = normalizedText(pending.querySelector('.stop-card[aria-label="Pickup stop"]'));
+    const pickupStop = normalizedText(
+      pending.querySelector('.stop-card[aria-label="Pickup stop"]'),
+    );
     expect(pickupStop).toContain('Pickup Person');
     expect(pickupStop).toContain('082 555 0111');
     expect(pickupStop).toContain('1 Main Road');
@@ -205,6 +210,9 @@ describe('DriverDeliveries', () => {
     );
     expect(completeButton('SH0001')?.textContent?.trim()).toBe('Mark complete');
     expect(completeButton('SH0001')?.disabled).toBe(false);
+    expect(chatButton('SH0001')).not.toBeNull();
+    expect(chatButton('SH0001')?.disabled).toBe(false);
+    expect(chatButton('SH0001')?.querySelector('.fa-comments')).not.toBeNull();
 
     const completed = cardFor('SH0003');
     const completedBadges = Array.from(completed.querySelectorAll('.badges .badge'));
@@ -214,6 +222,8 @@ describe('DriverDeliveries', () => {
       '18 Dec 2026 12:00 pm',
     );
     expect(completeButton('SH0003')).toBeNull();
+    expect(chatButton('SH0003')).not.toBeNull();
+    expect(chatButton('SH0003')?.disabled).toBe(false);
   });
 
   it('shows an inline error with toast and retries loading deliveries', () => {

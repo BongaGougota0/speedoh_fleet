@@ -223,6 +223,15 @@ textarea {
   color: var(--blue-ink);
 }
 
+.online-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--green);
+  border: 2px solid var(--surface);
+}
+
 /* ---------- Auth ---------- */
 .auth-page {
   display: flex;

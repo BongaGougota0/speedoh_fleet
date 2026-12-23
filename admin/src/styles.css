@@ -141,7 +141,32 @@ h1 span{display:block;color:var(--blue)}
 .menu .divider{border-top:1px solid #fff}
 .sidebar :focus-visible{outline-color:#fff;outline-offset:-3px}
 .submenu{background:var(--navy-sub)}
-.submenu .active{color:var(--accent-soft)}
+.submenu .active,
+.menu a.active {
+  color: var(--accent-soft);
+}
+.online-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.menu-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--orange);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
 .main{flex:1;min-width:0}
 .topbar{display:flex;align-items:center;gap:16px;height:61px;padding:0 24px;background:var(--surface);box-shadow:0 1px 5px rgba(0,0,0,.1)}
 .topbar .spacer{flex:1}
@@ -218,4 +243,37 @@ body:has(.modal[open]){overflow:hidden}
 
 .swal2-popup.swal2-toast .swal2-title {
   color: var(--text);
+}
+
+/* ---------- Live tracking ---------- */
+.fleet-radius {
+  stroke: var(--blue);
+  fill: var(--blue);
+  fill-opacity: 0.08;
+  stroke-width: 2;
+}
+
+.fleet-marker {
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--orange);
+  color: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
+.fleet-popup {
+  display: grid;
+  gap: 2px;
+  min-width: 120px;
+}
+
+.fleet-popup strong {
+  color: var(--text);
+}
+
+.fleet-popup small {
+  color: var(--muted);
 }

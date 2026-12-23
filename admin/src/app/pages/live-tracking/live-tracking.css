@@ -3,6 +3,7 @@
 }
 
 .map-card {
+  position: relative;
   overflow: hidden;
 }
 
@@ -10,4 +11,74 @@
   width: 100%;
   height: calc(100dvh - 220px);
   min-height: 420px;
+}
+
+.fleet-status {
+  color: var(--muted);
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.fleet-status[data-state='connected'] {
+  color: var(--green);
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+
+.fleet-status[data-state='connecting'] {
+  color: var(--blue);
+  border-color: var(--blue);
+  background: var(--tint);
+}
+
+.fleet-status[data-state='reconnecting'] {
+  color: var(--orange-dark);
+  border-color: var(--orange);
+  background: var(--accent-soft);
+}
+
+.fleet-status[data-state='error'],
+.fleet-status[data-state='offline'] {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--surface);
+}
+
+.fleet-error {
+  margin-bottom: 12px;
+}
+
+.map-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 700;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  pointer-events: none;
+}
+
+.map-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(320px, 100%);
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+}
+
+.map-notice i {
+  color: var(--muted);
 }

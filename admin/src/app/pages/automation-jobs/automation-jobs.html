@@ -1,0 +1,110 @@
+<app-dashboard-shell active="automation-jobs">
+  <div class="toolbar">
+    <h2>Automation Reports</h2>
+    <div class="toolbar-actions">
+      <select
+        class="control"
+        aria-label="Rows per page"
+        [value]="size()"
+        (change)="onSizeChange($event)"
+      >
+        @for (option of pageSizes; track option) {
+          <option [value]="option">{{ option }}</option>
+        }
+      </select>
+      <a class="btn btn-navy btn-sm" routerLink="/automation/create">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i> Create Automation Test
+      </a>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="card table-wrap" role="status" aria-live="polite" aria-busy="true">
+      <span class="sr-only">Loading automation tests…</span>
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Description</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of skeletonRows(); track row) {
+            <tr>
+              <td><app-skeleton width="160px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="220px" height="14px"></app-skeleton></td>
+              <td><app-skeleton width="90px" height="20px" radius="99px"></app-skeleton></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else if (error()) {
+    <div class="card state-card error-state" role="alert">
+      <p>{{ error() }}</p>
+      <button type="button" class="btn btn-outline btn-sm" (click)="loadJobs()">Retry</button>
+    </div>
+  } @else if (rows().length === 0) {
+    <div class="card empty">
+      <p>No automation tests yet.</p>
+    </div>
+  } @else {
+    <div class="card table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Description</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (job of rows(); track job.id) {
+            <tr
+              class="clickable-row"
+              tabindex="0"
+              (click)="openTest(job.id)"
+              (keydown)="onRowKeydown($event, job.id)"
+            >
+              <td>{{ job.name }}</td>
+              <td>{{ job.description }}</td>
+              <td>
+                <span class="badge status-badge" [attr.data-tone]="job.statusTone">
+                  {{ job.statusLabel }}
+                </span>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  @if (!loading()) {
+    <div class="list-footer">
+      <p class="count">Showing <strong>{{ totalElements() }}</strong> results</p>
+      @if (totalPages() > 1) {
+        <div class="pager">
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            [disabled]="page() === 0"
+            (click)="prevPage()"
+          >
+            Prev
+          </button>
+          <span>Page {{ page() + 1 }} of {{ totalPages() }}</span>
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            [disabled]="page() >= totalPages() - 1"
+            (click)="nextPage()"
+          >
+            Next
+          </button>
+        </div>
+      }
+    </div>
+  }
+</app-dashboard-shell>

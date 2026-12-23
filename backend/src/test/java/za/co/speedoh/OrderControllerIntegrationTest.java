@@ -100,7 +100,8 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.content[0].paymentStatus").doesNotExist())
                 .andExpect(jsonPath("$.content[0].discount").doesNotExist())
                 .andExpect(jsonPath("$.content[0].deliveryFee").doesNotExist())
-                .andExpect(jsonPath("$.content[0].driverId").doesNotExist())
+                .andExpect(jsonPath("$.content[0].driverId").value(3))
+                .andExpect(jsonPath("$.content[0].driverName").value("Pieter van der Merwe"))
                 .andExpect(jsonPath("$.content[0].updatedAt").doesNotExist());
     }
 
@@ -298,6 +299,28 @@ class OrderControllerIntegrationTest extends AbstractIntegrationTest {
         assertThat(ordersById.get(5L).get("status").asText()).isEqualTo("successful");
         assertThat(ordersById.get(2L).get("paymentMethodName").asText()).isEqualTo("Cash on Delivery");
         assertThat(ordersById.get(5L).get("paymentMethodName").asText()).isEqualTo("EFT / Bank Transfer");
+    }
+
+    @Test
+    void listOrdersIncludesAssignedDriverFieldsAndNullForUnassignedOrder() throws Exception {
+        var result = getOrders(get("/api/orders").param("size", "50"))
+                .andExpect(status().isOk())
+                .andReturn();
+        var content = objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("content");
+        var ordersById = new HashMap<Long, JsonNode>();
+        content.forEach(row -> ordersById.put(row.get("id").asLong(), row));
+        assertThat(ordersById.get(1L).get("driverId").asLong()).isEqualTo(2L);
+        assertThat(ordersById.get(1L).get("driverName").asText()).isEqualTo("Thabo Mokoena");
+        assertThat(ordersById.get(2L).get("driverId").asLong()).isEqualTo(3L);
+        assertThat(ordersById.get(2L).get("driverName").asText()).isEqualTo("Pieter van der Merwe");
+        assertThat(ordersById.get(3L).get("driverId").asLong()).isEqualTo(4L);
+        assertThat(ordersById.get(3L).get("driverName").asText()).isEqualTo("Lerato Dlamini");
+        assertThat(ordersById.get(4L).get("driverId").isNull()).isTrue();
+        assertThat(ordersById.get(4L).get("driverName").isNull()).isTrue();
+        assertThat(ordersById.get(5L).get("driverId").asLong()).isEqualTo(3L);
+        assertThat(ordersById.get(5L).get("driverName").asText()).isEqualTo("Pieter van der Merwe");
+        assertThat(content.size()).isEqualTo(5);
     }
 
     @ParameterizedTest(name = "{0}={1}")

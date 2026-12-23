@@ -19,6 +19,7 @@ public final class OrderMapper {
 
     public static OrderResponse toResponse(Order order) {
         var paymentMethod = order.getPaymentMethod();
+        var driver = order.getDriver();
         return new OrderResponse(
                 order.getId(),
                 order.getCode(),
@@ -26,7 +27,9 @@ public final class OrderMapper {
                 order.getPaymentStatus().getValue(),
                 order.getTotal(),
                 Objects.isNull(paymentMethod) ? null : paymentMethod.getName(),
-                order.getCreatedAt()
+                order.getCreatedAt(),
+                Objects.isNull(driver) ? null : driver.getId(),
+                Objects.isNull(driver) ? null : driver.getName()
         );
     }
 

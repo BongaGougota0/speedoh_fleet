@@ -8,6 +8,8 @@ import { environment } from '../../../environments/environment';
 import { AUTH_TOKEN_STORAGE_KEY } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { authInterceptor } from '../../core/auth/auth.interceptor';
+import { ConversationResponse } from '../../core/chat/chat.models';
+import { PresenceStore } from '../../core/presence/presence.store';
 import { PortalShell, PortalShellSection } from './portal-shell';
 
 vi.mock('sweetalert2', () => {
@@ -21,6 +23,23 @@ vi.mock('sweetalert2', () => {
 });
 
 const LOCATION_URL = `${environment.apiBaseUrl}/api/driver/location`;
+const CONVERSATIONS_URL = `${environment.apiBaseUrl}/api/chat/conversations`;
+
+function conversation(overrides: Partial<ConversationResponse> = {}): ConversationResponse {
+  return {
+    roomId: 'o42a1d3',
+    orderId: 42,
+    orderCode: 'SH0042',
+    orderStatus: 'pending',
+    deliveryStatus: 'pending',
+    counterpart: { userId: 9, name: 'Anele Dlamini', role: 'admin' },
+    lastMessagePreview: 'On my way',
+    lastMessageAt: '2026-12-18T10:00:00.000Z',
+    counterpartOnline: true,
+    createdAt: '2026-12-18T09:00:00.000Z',
+    ...overrides,
+  };
+}
 
 function base64UrlEncode(value: string): string {
   const bytes = new TextEncoder().encode(value);
@@ -72,6 +91,8 @@ describe('PortalShell', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     localStorage.clear();
     sessionStorage.clear();
     httpMock.verify();
@@ -149,6 +170,73 @@ describe('PortalShell', () => {
     expect(navLink('Deliveries').classList.contains('active')).toBe(false);
     expect(navLink('Chat').classList.contains('active')).toBe(true);
     expect(navLink('Chat').getAttribute('aria-current')).toBe('page');
+  });
+
+  it('shows a live badge for distinct online counterparts on the driver Chat link only', async () => {
+    localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, makeToken());
+    await create('driver', 'driver-deliveries');
+    const presenceStore = TestBed.inject(PresenceStore);
+
+    const chatLink = root.querySelector<HTMLAnchorElement>('.menu a[href="/driver/chat"]');
+    expect(chatLink?.querySelector('.menu-badge')).toBeNull();
+
+    presenceStore.refreshConversations();
+    httpMock
+      .expectOne((request) => request.method === 'GET' && request.url === CONVERSATIONS_URL)
+      .flush([
+        conversation({ roomId: 'o42a1d3', orderId: 42 }),
+        conversation({
+          roomId: 'o43a2d7',
+          orderId: 43,
+          counterpart: { userId: 5, name: 'Bongani', role: 'admin' },
+        }),
+        conversation({ roomId: 'o44a1d7', orderId: 44 }),
+      ]);
+    fixture.detectChanges();
+
+    expect(chatLink?.querySelector('.menu-badge')).toBeNull();
+
+    presenceStore.setOnlineUsers(['9', '5']);
+    fixture.detectChanges();
+
+    const badge = chatLink?.querySelector<HTMLElement>('.menu-badge');
+    expect(badge?.textContent?.trim()).toBe('2');
+    expect(badge?.getAttribute('aria-label')).toBe('2 counterparts online');
+    expect(root.querySelectorAll('.menu-badge')).toHaveLength(1);
+
+    presenceStore.setOnlineUsers(['9']);
+    fixture.detectChanges();
+    expect(chatLink?.querySelector('.menu-badge')?.textContent?.trim()).toBe('1');
+    expect(chatLink?.querySelector('.menu-badge')?.getAttribute('aria-label')).toBe(
+      '1 counterpart online',
+    );
+
+    presenceStore.setOnlineUsers([]);
+    fixture.detectChanges();
+    expect(chatLink?.querySelector('.menu-badge')).toBeNull();
+  });
+
+  it('renders no driver presence badge, requests, or sockets for the client shell', async () => {
+    class FakeWebSocket {
+      constructor() {
+        throw new Error('WebSocket should not be opened by the client shell');
+      }
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    localStorage.setItem(
+      AUTH_TOKEN_STORAGE_KEY,
+      makeToken({ roles: ['customer'], name: 'Client User' }),
+    );
+
+    await create('client', 'client-orders');
+
+    expect(root.querySelector('.menu-badge')).toBeNull();
+    expect(root.querySelector('.menu a[href="/driver/chat"]')).toBeNull();
+    httpMock.expectNone(
+      (request) => request.url.includes('/api/chat') || request.url.includes('/api/presence'),
+    );
+    httpMock.expectNone(() => true);
+    expect(TestBed.inject(PresenceStore).onlineUserIds()).toEqual([]);
   });
 
   it('displays the authenticated user name in the topbar', async () => {

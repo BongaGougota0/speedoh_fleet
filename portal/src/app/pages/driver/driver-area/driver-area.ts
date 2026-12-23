@@ -5,6 +5,7 @@ import {
   OnDestroy,
   OnInit,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -16,6 +17,8 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { DriverLocationRequest } from '../../../core/driver/driver.models';
 import { DriverService } from '../../../core/driver/driver.service';
 import { toDriverLocation } from '../../../core/driver/location.util';
+import { PresenceSocketService } from '../../../core/presence/presence-socket.service';
+import { PresenceStore } from '../../../core/presence/presence.store';
 import { ToastService } from '../../../core/toast/toast.service';
 
 export type DriverLocationState =
@@ -44,6 +47,8 @@ export class DriverArea implements OnInit, OnDestroy {
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly driverService = inject(DriverService);
+  private readonly presenceSocket = inject(PresenceSocketService);
+  private readonly presenceStore = inject(PresenceStore);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly state = signal<DriverLocationState>('locating');
@@ -68,9 +73,16 @@ export class DriverArea implements OnInit, OnDestroy {
       .subscribe(() => {
         this.currentUrl.set(this.router.url);
       });
+    effect(() => {
+      if (this.auth.token() === null) {
+        this.stopPresence();
+      }
+    });
   }
 
   ngOnInit(): void {
+    this.presenceSocket.start();
+    this.presenceStore.refreshConversations();
     this.attemptLocation();
   }
 
@@ -79,6 +91,7 @@ export class DriverArea implements OnInit, OnDestroy {
     this.stopBroadcastTimer();
     this.clearRetryTimer();
     this.stopWatch();
+    this.stopPresence();
   }
 
   protected retry(): void {
@@ -151,6 +164,7 @@ export class DriverArea implements OnInit, OnDestroy {
     this.stopBroadcastTimer();
     this.clearRetryTimer();
     this.stopWatch();
+    this.stopPresence();
     this.state.set(reason);
     if (this.locationStarted) {
       this.driverService.deleteLocation().subscribe({ error: () => undefined });
@@ -158,6 +172,11 @@ export class DriverArea implements OnInit, OnDestroy {
     this.auth.logout();
     this.toast.error(LOCATION_REQUIRED_TOAST);
     void this.router.navigate(['/login']);
+  }
+
+  private stopPresence(): void {
+    this.presenceSocket.stop();
+    this.presenceStore.clear();
   }
 
   private scheduleRetry(): void {

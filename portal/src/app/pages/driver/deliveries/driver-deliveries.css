@@ -31,10 +31,28 @@
   font-size: 14px;
 }
 
+.delivery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .badges {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.chat-btn {
+  position: relative;
+  padding: 8px 12px;
+}
+
+.chat-btn .online-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
 }
 
 .summary-grid {

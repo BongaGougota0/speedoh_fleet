@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
 
 interface NavLink {
   readonly label: string;
@@ -14,16 +15,19 @@ interface NavLink {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SiteHeader {
+  authService = inject(AuthService);
   readonly variant = input<'landing' | 'login'>('landing');
   protected readonly navLinks: readonly NavLink[] = [
     { label: 'About' },
     { label: 'Services' },
     { label: 'How It Works' },
     { label: 'Areas' },
-    { label: 'Pricing' },
-    { label: 'Testimonials' },
     { label: 'Quote', activeOnLanding: true },
     { label: 'Blog' },
     { label: 'Contact' },
   ];
+
+  logOut() {
+    this.authService.logout();
+  }
 }

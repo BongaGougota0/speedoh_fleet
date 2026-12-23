@@ -8,11 +8,14 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
 import Swal from 'sweetalert2';
 import { ImageSlider } from '../../../shared/image-slider/image-slider';
 import { Skeleton } from '../../../shared/skeleton/skeleton';
+import { ChatApiService } from '../../../core/chat/chat-api.service';
 import { DriverOrderResponse } from '../../../core/driver/driver.models';
 import { DriverService } from '../../../core/driver/driver.service';
+import { PresenceStore } from '../../../core/presence/presence.store';
 import { StopDetailResponse } from '../../../core/models/order-shared.models';
 import {
   formatDateTime,
@@ -50,6 +53,7 @@ interface DeliveryCard {
   deliveryStop: StopView;
   images: string[];
   completedAt: string;
+  chatOnline: boolean;
 }
 
 function orDash(value: string | null | undefined): string {
@@ -83,6 +87,9 @@ function badgeClassForStatus(status: string): string {
 })
 export class DriverDeliveries implements OnInit {
   private readonly driverService = inject(DriverService);
+  private readonly chatApi = inject(ChatApiService);
+  private readonly chatStore = inject(PresenceStore);
+  private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -90,6 +97,7 @@ export class DriverDeliveries implements OnInit {
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
   protected readonly completingId = signal<number | null>(null);
+  protected readonly chatPendingId = signal<number | null>(null);
   protected readonly skeletonCards = [0, 1];
 
   private confirming = false;
@@ -115,6 +123,9 @@ export class DriverDeliveries implements OnInit {
       deliveryStop: stopView(order.deliveryStop),
       images: order.images,
       completedAt: formatDateTime(order.completedAt),
+      chatOnline: this.chatStore
+        .roomsForOrder(order.id)
+        .some((conversation) => this.chatStore.isOnline(conversation.counterpart.userId)),
     })),
   );
 
@@ -147,6 +158,26 @@ export class DriverDeliveries implements OnInit {
           this.toast.error(
             problemDetailMessage(error, 'Could not load deliveries. Please try again.'),
           );
+        },
+      });
+  }
+
+  protected openChat(id: number): void {
+    if (this.chatPendingId() !== null) return;
+    this.chatPendingId.set(id);
+    this.chatApi
+      .createRoom(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (room) => {
+          this.chatPendingId.set(null);
+          this.chatStore.refreshConversations();
+          void this.router.navigate(['/driver/chat'], { queryParams: { room: room.roomId } });
+        },
+        error: (error: unknown) => {
+          this.chatPendingId.set(null);
+          if (isUnauthorized(error)) return;
+          this.toast.error(problemDetailMessage(error, 'Could not open chat. Please try again.'));
         },
       });
   }

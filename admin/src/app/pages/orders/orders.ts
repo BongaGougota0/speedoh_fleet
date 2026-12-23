@@ -47,15 +47,23 @@ import {
 } from '../../shared/format/format.util';
 import { isUnauthorized, problemDetailMessage } from '../../core/http/problem-detail';
 import { ToastService } from '../../core/toast/toast.service';
+import { ChatApiService } from '../../core/chat/chat-api.service';
+import { PresenceStore } from '../../core/presence/presence.store';
 
 interface OrderRow {
   id: number;
   code: string;
   customerName: string;
+  status: string;
   statusLabel: string;
   totalLabel: string;
   methodLabel: string;
   createdLabel: string;
+  driverId: number | null;
+  driverName: string | null;
+  chatEnabled: boolean;
+  chatTitle: string;
+  driverOnline: boolean;
 }
 
 interface StopView {
@@ -145,6 +153,8 @@ function stopView(stop: StopDetailResponse | null): StopView {
 export class Orders implements OnInit {
   private readonly ordersService = inject(OrdersService);
   private readonly fleetService = inject(FleetService);
+  private readonly chatApi = inject(ChatApiService);
+  private readonly presenceStore = inject(PresenceStore);
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
   private readonly toast = inject(ToastService);
@@ -173,6 +183,7 @@ export class Orders implements OnInit {
   protected readonly driversFailed = signal(false);
   protected readonly updating = signal(false);
   protected readonly cancelling = signal(false);
+  protected readonly chatPendingId = signal<number | null>(null);
   protected readonly skeletonFields = [0, 1, 2, 3, 4, 5, 6, 7];
 
   protected readonly editableStatuses: ReadonlyArray<StatusOption> = [
@@ -193,15 +204,29 @@ export class Orders implements OnInit {
   });
 
   protected readonly rows = computed<OrderRow[]>(() =>
-    this.orders().map((order) => ({
-      id: order.id,
-      code: order.code,
-      customerName: order.customerName,
-      statusLabel: formatOrderStatus(order.status),
-      totalLabel: formatZar(order.total),
-      methodLabel: order.paymentMethodName ?? '—',
-      createdLabel: formatDateTime(order.createdAt),
-    })),
+    this.orders().map((order) => {
+      const chatEnabled = order.driverId !== null && order.status !== 'cancelled';
+      return {
+        id: order.id,
+        code: order.code,
+        customerName: order.customerName,
+        status: order.status,
+        statusLabel: formatOrderStatus(order.status),
+        totalLabel: formatZar(order.total),
+        methodLabel: order.paymentMethodName ?? '—',
+        createdLabel: formatDateTime(order.createdAt),
+        driverId: order.driverId,
+        driverName: order.driverName,
+        chatEnabled,
+        chatTitle:
+          order.status === 'cancelled'
+            ? 'Chat unavailable for cancelled orders'
+            : order.driverId === null
+              ? 'Assign a driver to start a chat'
+              : 'Message driver',
+        driverOnline: this.presenceStore.isOnline(order.driverId),
+      };
+    }),
   );
 
   protected readonly skeletonRows = computed(() =>
@@ -409,8 +434,24 @@ export class Orders implements OnInit {
     this.loadOrders();
   }
 
-  protected openChat(): void {
-    void this.router.navigate(['/chat']);
+  protected openChat(order: OrderRow): void {
+    if (!order.chatEnabled || this.chatPendingId() !== null) return;
+    this.chatPendingId.set(order.id);
+    this.chatApi
+      .createRoom(order.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (room) => {
+          this.chatPendingId.set(null);
+          this.presenceStore.refreshConversations();
+          void this.router.navigate(['/chat'], { queryParams: { room: room.roomId } });
+        },
+        error: (error: unknown) => {
+          this.chatPendingId.set(null);
+          if (isUnauthorized(error)) return;
+          this.toast.error(problemDetailMessage(error, 'Could not open chat. Please try again.'));
+        },
+      });
   }
 
   protected openOrder(id: number, mode: 'view' | 'edit'): void {

@@ -118,6 +118,7 @@ describe('ClientOrders', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     localStorage.clear();
     sessionStorage.clear();
     httpMock.verify({ ignoreCancelled: true });
@@ -444,5 +445,23 @@ describe('ClientOrders', () => {
 
     expect(cancelEvent.defaultPrevented).toBe(true);
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('makes no presence or chat requests and opens no WebSocket', () => {
+    class FakeWebSocket {
+      static count = 0;
+      constructor() {
+        FakeWebSocket.count += 1;
+      }
+    }
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+
+    ordersRequest().flush([clientOrder()]);
+    fixture.detectChanges();
+
+    expect(FakeWebSocket.count).toBe(0);
+    httpMock.expectNone(
+      (request) => request.url.includes('/api/chat') || request.url.includes('/api/presence'),
+    );
   });
 });

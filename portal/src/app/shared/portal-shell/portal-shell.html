@@ -42,6 +42,13 @@
             [attr.aria-current]="active() === 'driver-chat' ? 'page' : null"
           >
             <i class="fa-solid fa-comments" aria-hidden="true"></i> Chat
+            @if (onlineCounterpartCount() > 0) {
+              <span
+                class="menu-badge"
+                [attr.aria-label]="chatBadgeLabel(onlineCounterpartCount())"
+                >{{ onlineCounterpartCount() }}</span
+              >
+            }
           </a>
         </li>
       }

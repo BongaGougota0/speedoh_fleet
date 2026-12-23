@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 import za.co.speedoh.entity.Order;
 import za.co.speedoh.entity.OrderPaymentStatus;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -60,4 +61,8 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
             """)
     Optional<Order> findDetailedByIdAndDriverId(@Param("id") Long id,
                                                 @Param("driverId") Long driverId);
+
+    @EntityGraph(attributePaths = {"driver"})
+    @Query("select o from Order o where o.id in :ids and o.deletedAt is null")
+    List<Order> findAllWithDriverByIdIn(@Param("ids") Collection<Long> ids);
 }

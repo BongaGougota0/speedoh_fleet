@@ -20,13 +20,20 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import za.co.speedoh.exceptions.AccountAccessDeniedException;
+import za.co.speedoh.exceptions.AutomationServiceUnavailableException;
+import za.co.speedoh.exceptions.AutomationUpstreamException;
+import za.co.speedoh.exceptions.ChatAccessDeniedException;
+import za.co.speedoh.exceptions.ChatStorageException;
 import za.co.speedoh.exceptions.DuplicateResourceException;
+import za.co.speedoh.exceptions.FleetStorageException;
+import za.co.speedoh.exceptions.InvalidChatRoomException;
 import za.co.speedoh.exceptions.InvalidBookingDateException;
 import za.co.speedoh.exceptions.InvalidCredentialsException;
 import za.co.speedoh.exceptions.InvalidOrderStateException;
 import za.co.speedoh.exceptions.InvalidUploadException;
 import za.co.speedoh.exceptions.PricingUnavailableException;
 import za.co.speedoh.exceptions.ResourceNotFoundException;
+import za.co.speedoh.exceptions.UnexpectedAutomationResponseException;
 import za.co.speedoh.exceptions.UploadStorageException;
 
 import java.util.Objects;
@@ -76,13 +83,33 @@ public class GlobalExceptionHandler {
                 .body(problem);
     }
 
+    @ExceptionHandler(ChatAccessDeniedException.class)
+    public ProblemDetail handleChatAccessDenied(ChatAccessDeniedException ex) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        problem.setTitle("Forbidden");
+        return problem;
+    }
+
     @ExceptionHandler({PricingUnavailableException.class,
             InvalidBookingDateException.class,
-            InvalidUploadException.class})
+            InvalidUploadException.class,
+            InvalidChatRoomException.class})
     public ProblemDetail handleBadRequestDomain(RuntimeException ex) {
         var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
         problem.setTitle("Bad Request");
         return problem;
+    }
+
+    @ExceptionHandler(ChatStorageException.class)
+    public ProblemDetail handleChatStorageFailure(ChatStorageException ex) {
+        log.error("Chat storage failure", ex);
+        return genericServerErrorProblem();
+    }
+
+    @ExceptionHandler(FleetStorageException.class)
+    public ProblemDetail handleFleetStorageFailure(FleetStorageException ex) {
+        log.error("Fleet storage failure", ex);
+        return genericServerErrorProblem();
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
@@ -129,6 +156,28 @@ public class GlobalExceptionHandler {
     public ProblemDetail handleNoResourceFound(NoResourceFoundException ex) {
         var problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Resource not found");
         problem.setTitle("Not Found");
+        return problem;
+    }
+
+    @ExceptionHandler(AutomationUpstreamException.class)
+    public ProblemDetail handleAutomationUpstream(AutomationUpstreamException ex) {
+        var problem = ProblemDetail.forStatusAndDetail(ex.status(), ex.getMessage());
+        var status = HttpStatus.resolve(ex.status().value());
+        problem.setTitle(Objects.nonNull(status) ? status.getReasonPhrase() : "Automation Service Error");
+        return problem;
+    }
+
+    @ExceptionHandler(AutomationServiceUnavailableException.class)
+    public ProblemDetail handleAutomationUnavailable(AutomationServiceUnavailableException ex) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        problem.setTitle("Service Unavailable");
+        return problem;
+    }
+
+    @ExceptionHandler(UnexpectedAutomationResponseException.class)
+    public ProblemDetail handleUnexpectedAutomationResponse(UnexpectedAutomationResponseException ex) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, ex.getMessage());
+        problem.setTitle("Bad Gateway");
         return problem;
     }
 
