@@ -1,0 +1,183 @@
+<app-dashboard-shell active="automation-jobs">
+  <div class="toolbar">
+    <div class="toolbar-heading">
+      <a class="btn btn-outline btn-sm" routerLink="/automation/jobs">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to reports
+      </a>
+      <h2>Test Reports</h2>
+    </div>
+    <div class="toolbar-actions">
+      <select
+        class="control"
+        aria-label="Rows per page"
+        [value]="size()"
+        (change)="onSizeChange($event)"
+      >
+        @for (option of pageSizes; track option) {
+          <option [value]="option">{{ option }}</option>
+        }
+      </select>
+    </div>
+  </div>
+
+  @if (jobLoading()) {
+    <div class="card test-header" role="status" aria-live="polite" aria-busy="true">
+      <span class="sr-only">Loading automation test…</span>
+      <div class="test-header-top">
+        <app-skeleton width="220px" height="22px"></app-skeleton>
+        <app-skeleton width="90px" height="24px" radius="99px"></app-skeleton>
+      </div>
+      <div class="test-meta">
+        <div class="meta-item meta-wide">
+          <app-skeleton width="90px" height="12px"></app-skeleton>
+          <app-skeleton width="60%" height="16px"></app-skeleton>
+        </div>
+        <div class="meta-item">
+          <app-skeleton width="80px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="16px"></app-skeleton>
+        </div>
+        <div class="meta-item">
+          <app-skeleton width="110px" height="12px"></app-skeleton>
+          <app-skeleton width="100%" height="16px"></app-skeleton>
+        </div>
+      </div>
+    </div>
+  } @else if (jobError()) {
+    <div class="card state-card error-state" role="alert">
+      <p>{{ jobError() }}</p>
+      <div class="state-actions">
+        @if (jobId() !== null) {
+          <button type="button" class="btn btn-outline btn-sm" (click)="retryJob()">
+            Retry
+          </button>
+        }
+        <a class="btn btn-outline btn-sm" routerLink="/automation/jobs">Back to reports</a>
+      </div>
+    </div>
+  } @else if (job()) {
+    <section class="card test-header" aria-labelledby="automation-test-title">
+      <div class="test-header-top">
+        <h3 id="automation-test-title">{{ jobName() }}</h3>
+        <span class="badge status-badge" [attr.data-tone]="jobStatusTone()">
+          {{ jobStatusLabel() }}
+        </span>
+      </div>
+      <dl class="test-meta">
+        <div class="meta-item meta-wide">
+          <dt>Description</dt>
+          <dd>{{ jobDescription() }}</dd>
+        </div>
+        <div class="meta-item">
+          <dt>Scenario</dt>
+          <dd>{{ jobScenario() }}</dd>
+        </div>
+        <div class="meta-item">
+          <dt>Cron expression</dt>
+          <dd>{{ jobExpression() }}</dd>
+        </div>
+      </dl>
+    </section>
+  }
+
+  @if (jobId() !== null && !jobError()) {
+    @if (reportsLoading()) {
+      <div class="card table-wrap" role="status" aria-live="polite" aria-busy="true">
+        <span class="sr-only">Loading reports…</span>
+        <table>
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Description</th>
+              <th>Created</th>
+              <th>Completed</th>
+              <th>Screenshots</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of skeletonRows(); track row) {
+              <tr>
+                <td><app-skeleton width="90px" height="20px" radius="99px"></app-skeleton></td>
+                <td><app-skeleton width="180px" height="14px"></app-skeleton></td>
+                <td class="date"><app-skeleton width="110px" height="14px"></app-skeleton></td>
+                <td class="date"><app-skeleton width="110px" height="14px"></app-skeleton></td>
+                <td><app-skeleton width="32px" height="14px"></app-skeleton></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (reportsError()) {
+      <div class="card state-card error-state" role="alert">
+        <p>{{ reportsError() }}</p>
+        <button type="button" class="btn btn-outline btn-sm" (click)="retryReports()">
+          Retry
+        </button>
+      </div>
+    } @else if (rows().length === 0) {
+      <div class="card empty">
+        <p>No reports yet.</p>
+      </div>
+    } @else {
+      <div class="card table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Description</th>
+              <th>Created</th>
+              <th>Completed</th>
+              <th>Screenshots</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (report of rows(); track report.id) {
+              <tr
+                class="clickable-row"
+                tabindex="0"
+                (click)="openReport(report.id)"
+                (keydown)="onRowKeydown($event, report.id)"
+              >
+                <td>
+                  <span class="badge status-badge" [attr.data-tone]="report.statusTone">
+                    {{ report.statusLabel }}
+                  </span>
+                </td>
+                <td>{{ report.description }}</td>
+                <td class="date">{{ report.createdLabel }}</td>
+                <td class="date">{{ report.completedLabel }}</td>
+                <td>{{ report.screenshotCount }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (!reportsLoading()) {
+      <div class="list-footer">
+        <p class="count">Showing <strong>{{ totalElements() }}</strong> results</p>
+        @if (totalPages() > 1) {
+          <div class="pager">
+            <button
+              type="button"
+              class="btn btn-outline btn-sm"
+              [disabled]="page() === 0"
+              (click)="prevPage()"
+            >
+              Prev
+            </button>
+            <span>Page {{ page() + 1 }} of {{ totalPages() }}</span>
+            <button
+              type="button"
+              class="btn btn-outline btn-sm"
+              [disabled]="page() >= totalPages() - 1"
+              (click)="nextPage()"
+            >
+              Next
+            </button>
+          </div>
+        }
+      </div>
+    }
+  }
+</app-dashboard-shell>

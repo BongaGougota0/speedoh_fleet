@@ -1,0 +1,192 @@
+<app-dashboard-shell active="automation-jobs">
+  <div class="toolbar">
+    <div class="toolbar-heading">
+      <a class="btn btn-outline btn-sm" [routerLink]="backLink()">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back
+      </a>
+      <h2>Report</h2>
+    </div>
+  </div>
+
+  @if (reportLoading()) {
+    <div class="card report-card" role="status" aria-live="polite" aria-busy="true">
+      <span class="sr-only">Loading report…</span>
+      <div class="detail-grid">
+        @for (field of reportSkeletonFields; track field) {
+          <div class="detail-item" [class.wide]="field === 0 || field === 5">
+            <app-skeleton width="90px" height="12px"></app-skeleton>
+            <app-skeleton width="100%" height="24px" radius="var(--radius)"></app-skeleton>
+          </div>
+        }
+      </div>
+    </div>
+  } @else if (reportError()) {
+    <div class="card state-card error-state" role="alert">
+      <p>{{ reportError() }}</p>
+      <div class="state-actions">
+        @if (canRetryReport()) {
+          <button type="button" class="btn btn-outline btn-sm" (click)="retryReport()">
+            Retry
+          </button>
+        }
+        <a class="btn btn-outline btn-sm" [routerLink]="backLink()">Back</a>
+      </div>
+    </div>
+  } @else if (report()) {
+    <section class="card report-card" aria-label="Report details">
+      <dl class="detail-grid">
+        @for (field of reportFields(); track field.key) {
+          <div class="detail-item" [class.wide]="field.wide">
+            <dt>{{ field.label }}</dt>
+            <dd>
+              @if (field.key === 'status') {
+                <span class="badge status-badge" [attr.data-tone]="reportStatusTone()">
+                  {{ field.value }}
+                </span>
+              } @else {
+                {{ field.value }}
+              }
+            </dd>
+          </div>
+        }
+      </dl>
+    </section>
+  }
+
+  @if (reportId() !== null && !reportError()) {
+    <section class="flow-section" aria-labelledby="automation-flow-title">
+      <h3 id="automation-flow-title">Flow</h3>
+
+      @if (screenshotsLoading()) {
+        <div class="flow-grid" role="status" aria-live="polite" aria-busy="true">
+          <span class="sr-only">Loading screenshots…</span>
+          @for (card of flowSkeletonCards; track card) {
+            <div class="flow-skeleton-card">
+              <app-skeleton width="100%" height="120px" radius="var(--radius)"></app-skeleton>
+              <app-skeleton width="80%" height="14px"></app-skeleton>
+              <app-skeleton width="55%" height="12px"></app-skeleton>
+            </div>
+          }
+        </div>
+      } @else if (screenshotsError()) {
+        <div class="card state-card error-state" role="alert">
+          <p>{{ screenshotsError() }}</p>
+          <button type="button" class="btn btn-outline btn-sm" (click)="retryScreenshots()">
+            Retry
+          </button>
+        </div>
+      } @else if (screenshotsTotalElements() === 0) {
+        <div class="card empty flow-empty">
+          <p>No screenshots recorded.</p>
+        </div>
+      } @else {
+        <div class="flow-grid">
+          @for (item of flowItems(); track item.index) {
+            <button type="button" class="flow-card" (click)="openImageViewer(item.index)">
+              <span class="flow-thumb">
+                @if (item.thumbnailUrl) {
+                  <img
+                    [src]="item.thumbnailUrl"
+                    [alt]="'Screenshot: ' + item.message"
+                    loading="lazy"
+                  >
+                } @else if (item.imageFailed) {
+                  <span class="thumb-placeholder" role="img" aria-label="Image unavailable">
+                    <i class="fa-solid fa-image" aria-hidden="true"></i>
+                  </span>
+                } @else {
+                  <app-skeleton width="100%" height="100%" radius="0"></app-skeleton>
+                }
+              </span>
+              <span class="flow-message">{{ item.message }}</span>
+            </button>
+          }
+        </div>
+      }
+
+      @if (!screenshotsLoading() && !screenshotsError() && screenshotsTotalPages() > 1) {
+        <div class="flow-pager">
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            [disabled]="screenshotPage() === 0"
+            (click)="screenshotPrev()"
+          >
+            Prev
+          </button>
+          <span>Page {{ screenshotPage() + 1 }} of {{ screenshotsTotalPages() }}</span>
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            [disabled]="screenshotPage() >= screenshotsTotalPages() - 1"
+            (click)="screenshotNext()"
+          >
+            Next
+          </button>
+        </div>
+      }
+    </section>
+  }
+</app-dashboard-shell>
+
+<dialog
+  class="card modal image-modal"
+  id="automation-image-modal"
+  aria-labelledby="automation-image-title"
+  #imageModal
+  (close)="onImageDialogClose()"
+>
+  <header class="modal-header">
+    <h2 id="automation-image-title">Screenshot</h2>
+    <button type="button" class="btn btn-ghost" aria-label="Close" (click)="closeImageDialog()">
+      <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+    </button>
+  </header>
+  <div class="modal-body image-modal-body">
+    @if (viewerScreenshot()) {
+      <figure class="wide viewer-figure">
+        @if (viewerImageUrl(); as url) {
+          <img
+            [src]="url"
+            [alt]="'Screenshot ' + viewerPositionNumber() + ': ' + viewerCaption()"
+          >
+        } @else if (viewerFailed()) {
+          <div class="viewer-placeholder" role="img" aria-label="Image unavailable">
+            <i class="fa-solid fa-image" aria-hidden="true"></i>
+            <span>Image unavailable</span>
+          </div>
+        } @else {
+          <div class="viewer-placeholder" role="status" aria-live="polite">
+            <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+            <span>Loading image…</span>
+          </div>
+        }
+        <figcaption class="viewer-caption">{{ viewerCaption() }}</figcaption>
+      </figure>
+    }
+  </div>
+  <footer class="modal-footer image-viewer-footer">
+    <div class="viewer-nav">
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        [disabled]="!viewerCanPrev()"
+        (click)="viewerPrev()"
+      >
+        Previous
+      </button>
+      <span class="viewer-count">
+        Screenshot {{ viewerPositionNumber() }} of {{ screenshots().length }}
+      </span>
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        [disabled]="!viewerCanNext()"
+        (click)="viewerNext()"
+      >
+        Next
+      </button>
+    </div>
+    <button type="button" class="btn btn-outline" (click)="closeImageDialog()">Close</button>
+  </footer>
+</dialog>

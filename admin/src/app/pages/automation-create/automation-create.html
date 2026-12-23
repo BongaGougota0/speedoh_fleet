@@ -1,0 +1,98 @@
+<app-dashboard-shell active="automation-create">
+  <div class="toolbar">
+    <h2>Create Automation Test</h2>
+  </div>
+
+  <form class="card create-form" [formGroup]="form" (submit)="onSubmit($event)" novalidate>
+    <label class="field">
+      Name
+      <input
+        class="control"
+        type="text"
+        formControlName="name"
+        name="name"
+        maxlength="255"
+        autocomplete="off"
+        required
+      >
+      @if (form.controls.name.touched && form.controls.name.invalid) {
+        <span class="field-error">
+          @if (form.controls.name.hasError('required')) {
+            Name is required.
+          } @else if (form.controls.name.hasError('maxlength')) {
+            Name must be 255 characters or fewer.
+          }
+        </span>
+      }
+    </label>
+
+    <label class="field wide">
+      Description (optional)
+      <textarea
+        class="control"
+        formControlName="description"
+        name="description"
+        rows="4"
+        maxlength="2000"
+        placeholder="Optional description"
+      ></textarea>
+      @if (
+        form.controls.description.touched && form.controls.description.hasError('maxlength')
+      ) {
+        <span class="field-error">Description must be 2000 characters or fewer.</span>
+      }
+    </label>
+
+    <label class="field">
+      Run at (cron expression)
+      <input
+        class="control"
+        type="text"
+        formControlName="expression"
+        name="expression"
+        placeholder="0 0 12 * * ?"
+        autocomplete="off"
+        required
+      >
+      @if (form.controls.expression.touched && form.controls.expression.invalid) {
+        <span class="field-error">Cron expression is required.</span>
+      }
+    </label>
+
+    <label class="field">
+      Scenario
+      <select class="control" formControlName="clazzJndi" name="clazzJndi" required>
+        <option value="">Select a scenario</option>
+        @for (scenario of scenarios(); track scenario) {
+          <option [value]="scenario">{{ scenario }}</option>
+        }
+      </select>
+      @if (form.controls.clazzJndi.touched && form.controls.clazzJndi.invalid) {
+        <span class="field-error">Scenario is required.</span>
+      }
+    </label>
+
+    <p class="wide hint">
+      The test runs once at the next time matching this expression. 5 fields (minute hour day
+      month weekday), e.g. <code>*/1 * * * *</code> for the next minute boundary, or 6 fields
+      (second minute hour day month weekday), e.g. <code>0 0 12 * * ?</code> for the next 12:00.
+    </p>
+
+    @if (scenariosLoading()) {
+      <p class="wide hint" role="status">Refreshing scenarios…</p>
+    } @else if (scenariosError()) {
+      <div class="wide inline-error" role="alert">
+        <span class="field-error">{{ scenariosError() }}</span>
+        <button type="button" class="btn btn-outline btn-sm" (click)="loadScenarios()">
+          Retry
+        </button>
+      </div>
+    }
+
+    <div class="wide form-actions">
+      <button type="submit" class="btn btn-primary" [disabled]="!canSubmit()">
+        {{ submitting() ? 'Creating…' : 'Create Automation Test' }}
+      </button>
+    </div>
+  </form>
+</app-dashboard-shell>

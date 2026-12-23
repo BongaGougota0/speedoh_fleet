@@ -4,7 +4,13 @@ import { AuthService } from '../../core/auth/auth.service';
 import { PresenceStore } from '../../core/presence/presence.store';
 import { ToastService } from '../../core/toast/toast.service';
 
-export type DashboardSection = 'orders' | 'fleet' | 'live-tracking' | 'chat';
+export type DashboardSection =
+  | 'orders'
+  | 'fleet'
+  | 'live-tracking'
+  | 'chat'
+  | 'automation-create'
+  | 'automation-jobs';
 
 @Component({
   selector: 'app-dashboard-shell',
