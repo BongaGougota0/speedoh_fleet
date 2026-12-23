@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="001-create-automation-testing-tables" author="speedoh-automation">
+        <sql splitStatements="true" stripComments="true">
+            CREATE TABLE automation_testing_speedoh (
+                id          BIGSERIAL PRIMARY KEY,
+                name        VARCHAR(255) NOT NULL,
+                description TEXT,
+                status      VARCHAR(64)  NOT NULL DEFAULT 'Ready',
+                expression  VARCHAR(255) NOT NULL,
+                clazz_jndi  VARCHAR(255) NOT NULL,
+                CONSTRAINT uk_automation_testing_speedoh_name UNIQUE (name),
+                CONSTRAINT uk_automation_testing_speedoh_clazz_jndi UNIQUE (clazz_jndi)
+            );
+
+            CREATE TABLE report (
+                id          VARCHAR(36)  PRIMARY KEY,
+                name        VARCHAR(255) NOT NULL,
+                description TEXT,
+                status      VARCHAR(64)  NOT NULL,
+                created     TIMESTAMP    NOT NULL,
+                completed   TIMESTAMP,
+                screenshots TEXT         NOT NULL DEFAULT '[]'
+            );
+        </sql>
+        <rollback>
+            <sql>
+                DROP TABLE IF EXISTS report;
+                DROP TABLE IF EXISTS automation_testing_speedoh;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

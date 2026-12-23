@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="002-allow-multiple-jobs-per-scenario" author="speedoh-automation">
+        <dropUniqueConstraint tableName="automation_testing_speedoh"
+                              constraintName="uk_automation_testing_speedoh_clazz_jndi"/>
+        <rollback>
+            <addUniqueConstraint tableName="automation_testing_speedoh"
+                                 columnNames="clazz_jndi"
+                                 constraintName="uk_automation_testing_speedoh_clazz_jndi"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
